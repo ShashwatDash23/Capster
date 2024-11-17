@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+service NapsterServer {
+  rpc RegisterPeer(PeerInfo) returns (ServerResponse);
+  rpc GetFileOwner(FileRequest) returns (FileResponse);
+  rpc UpdateFiles(FileUpdateRequest) returns (ServerResponse);
+  rpc DeregisterPeer(PeerInfo) returns (ServerResponse);
+}
+
+service Peer {
+  rpc GetFile(FileRequest) returns (stream FileDataChunk);
+}
+
+message PeerInfo {
+  string address = 1; // IP:Port of the peer
+  repeated string files = 2; // List of file names
+}
+
+message FileRequest {
+  string peer_address = 1; // Address of the peer sending the request
+  string file_name = 2;
+}
+
+message FileResponse {
+  string peer_address = 1; // Address of the peer that has the file
+  string message = 2;      // Error or success message
+}
+
+message ServerResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message FileUpdateRequest {
+  string address = 1; // IP:Port of the peer
+  repeated string added_files = 2;
+  repeated string removed_files = 3;
+}
+
+message FileDataChunk {
+  bytes content = 1; // The actual file data
+}
