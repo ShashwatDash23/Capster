@@ -3,19 +3,20 @@ from concurrent import futures
 import threading
 import os, sys
 sys.path.append(os.path.join(os.path.dirname(__file__), "../protos/"))
+from peer_utils import parse_peer_arguments
 import napster_pb2, napster_pb2_grpc
 
 class Peer(napster_pb2_grpc.PeerServicer):
-    def __init__(self, server_address, peer_address, files):
+    def __init__(self, server_address, peer_address, file_path_mapping):
         self.server_address = server_address
         self.peer_address = peer_address
-        self.files = {file_name: f"./{file_name}" for file_name in files}
+        self.file_path_mapping = file_path_mapping
 
     # Peer gRPC Servicer Implementation
     def GetFile(self, request, context):
-        if request.file_name in self.files:
+        if request.file_name in self.file_path_mapping:
             print("Sending file:", request.file_name, "to peer:", request.peer_address)
-            with open(self.files[request.file_name], "rb") as f:
+            with open(self.file_path_mapping[request.file_name], "rb") as f:
                 while chunk := f.read(1024):
                     yield napster_pb2.FileDataChunk(content=chunk)
             return
@@ -26,7 +27,7 @@ class Peer(napster_pb2_grpc.PeerServicer):
         channel = grpc.insecure_channel(self.server_address)
         stub = napster_pb2_grpc.NapsterServerStub(channel)
         response = stub.RegisterPeer(
-            napster_pb2.PeerInfo(address=self.peer_address, files=list(self.files.keys()))
+            napster_pb2.PeerInfo(address=self.peer_address, files=list(self.file_path_mapping.keys()))
         )
         print(f"Server response: {response.message}")
 
@@ -61,7 +62,7 @@ class Peer(napster_pb2_grpc.PeerServicer):
         channel = grpc.insecure_channel(peer_address)
         stub = napster_pb2_grpc.PeerStub(channel)
         try:
-            with open(f"downloaded_{file_name}", "wb") as f:
+            with open(os.path.join(f"downloads_{self.peer_address}", file_name), "wb") as f:
                 print(f"Downloading file '{file_name}'...")
                 for chunk in stub.GetFile(napster_pb2.FileRequest(file_name=file_name, peer_address=self.peer_address)):
                     f.write(chunk.content)
@@ -74,34 +75,32 @@ class Peer(napster_pb2_grpc.PeerServicer):
         server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
         napster_pb2_grpc.add_PeerServicer_to_server(self, server)
         server.add_insecure_port(self.peer_address)
-        print(f"Peer is listening on {self.peer_address}")
         server.start()
         server.wait_for_termination()
 
 
 if __name__ == "__main__":
-    import sys
-
-    # Example usage
-    if len(sys.argv) < 3:
-        print("Usage: python peer.py <peer_port> <file1> <file2> ...")
-        sys.exit(1)
 
     # Configuration
-    server_address = "localhost:50051"
-    peer_port = sys.argv[1]
-    peer_address = f"localhost:{peer_port}"
-    files = sys.argv[2:]  # Files provided as arguments
+    try:
+        server_address, peer_address, file_path_mapping = parse_peer_arguments(sys.argv)
+        print(f"Server address: {server_address}")
+        print(f"Peer address: {peer_address}")
+        print(f"Files: {list(file_path_mapping.keys())}")
+        print()
+    except ValueError as e:
+        print(str(e))
+        sys.exit(1)
 
     # Create Peer instance
-    peer = Peer(server_address, peer_address, files)
-
-    # Register with server
-    peer.register_with_server()
+    peer = Peer(server_address, peer_address, file_path_mapping)
 
     # Start the peer server in a separate thread
     threading.Thread(target=peer.serve).start()
 
+    # Register with server
+    peer.register_with_server()
+    
     # Allow the peer to make requests interactively
     while True:
         print("\nOptions:")
@@ -112,16 +111,19 @@ if __name__ == "__main__":
         choice = input("Enter your choice: ")
 
         if choice == "1":
+            # Make a directory to store downloaded files if it doesn't exist
+            if not os.path.exists(f"downloads_{peer_address}"):
+                os.makedirs(f"downloads_{peer_address}")
             file_name = input("Enter the name of the file to request: ")
             peer.request_file(file_name)
         elif choice == "2":
             file_name = input("Enter the name of the file to add: ")
-            peer.files[file_name] = f"./{file_name}"
+            peer.file_path_mapping[file_name] = os.path.abspath(file_name)
             peer.update_files(added_files=[file_name], removed_files=[])
         elif choice == "3":
             file_name = input("Enter the name of the file to remove: ")
-            if file_name in peer.files:
-                del peer.files[file_name]
+            if file_name in peer.file_path_mapping:
+                del peer.file_path_mapping[file_name]
                 peer.update_files(added_files=[], removed_files=[file_name])
             else:
                 print("File not found in peer's file list.")
