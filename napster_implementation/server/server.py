@@ -13,7 +13,7 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         self.file_index = defaultdict(list)  # Maps file name to peer IP:Port address(es)
         self.dummy_peer_size = defaultdict(int) # Maps dummy peer IP:Port address to the number of files it has
         self.address = f"{get_local_ip()}:{get_free_port()}"
-        self.dummy_peer_capacity = 30
+        self.dummy_peer_capacity = 1
         self.min_free_dummies = 1
 
         # Start the dummy peer servers
@@ -65,6 +65,7 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
             self.file_index[file] += [request.address]
             print("Received file:", file, "from peer:", request.address)
             replicate_at_dummy_peer(self.dummy_peer_size, file, request.address, self.dummy_peer_capacity, self.file_index, self.min_free_dummies)
+            print("Dummy peer size: ", self.dummy_peer_size)
         for file in request.removed_files:
             remove_host(request.address, self.file_index, file) # TODO: Remove files from the dummy peer
         return napster_pb2.ServerResponse(success=True, message="Files updated successfully")

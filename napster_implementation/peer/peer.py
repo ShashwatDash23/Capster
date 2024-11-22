@@ -27,7 +27,8 @@ class Peer(napster_pb2_grpc.PeerServicer):
                 while chunk := f.read(1024):
                     yield napster_pb2.FileDataChunk(content=chunk)
             return
-        context.abort(grpc.StatusCode.NOT_FOUND, "File not found")
+        else:
+            context.abort(grpc.StatusCode.NOT_FOUND, "File not found")
 
     # Methods for interacting with the central server
     def register_with_server(self):

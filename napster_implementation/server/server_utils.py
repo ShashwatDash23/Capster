@@ -74,13 +74,6 @@ def replicate_at_dummy_peer(dummy_peer_size, file_name, request_address, dummy_p
     :param min_free_dummies: The minimum number of free dummy peers to maintain.
     """
     try:
-        free_dummies = sum([1 for size in dummy_peer_size.values() if size < dummy_peer_capacity])
-
-        if free_dummies < min_free_dummies:
-            try:
-                add_new_dummy_peer(dummy_peer_size)
-            except Exception as e:
-                print(f"Error starting dummy peer server: {e}")
 
         weights = [
             max(dummy_peer_capacity - size, 0) for size in dummy_peer_size.values()
@@ -103,6 +96,14 @@ def replicate_at_dummy_peer(dummy_peer_size, file_name, request_address, dummy_p
         if status.message == napster_pb2.StatusType.SUCCESS:
             dummy_peer_size[dummy_peer_address] += 1
             file_index[file_name] += [dummy_peer_address]
+            
+            free_dummies = sum([1 for size in dummy_peer_size.values() if size < dummy_peer_capacity])
+            if free_dummies <= min_free_dummies:
+                try:
+                    add_new_dummy_peer(dummy_peer_size)
+                except Exception as e:
+                    print(f"Error starting dummy peer server: {e}")
+
             print(f"Sent file: {file_name} to dummy peer at {dummy_peer_address}")
         else:
             print(f"Failed to send file: {file_name} to dummy peer at {dummy_peer_address}")
