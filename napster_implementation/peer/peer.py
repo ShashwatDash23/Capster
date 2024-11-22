@@ -11,9 +11,16 @@ class Peer(napster_pb2_grpc.PeerServicer):
         self.server_address = server_address
         self.peer_address = peer_address
         self.file_path_mapping = file_path_mapping
+        self.downloads_folder = f"downloads_{peer_address}"
 
     # Peer gRPC Servicer Implementation
     def GetFile(self, request, context):
+        """
+        Send the requested file to the peer
+        :param request: Request object containing the file name and peer address
+        :param context: Context object
+        :return: FileDataChunk object containing the file content
+        """
         if request.file_name in self.file_path_mapping:
             print("Sending file:", request.file_name, "to peer:", request.peer_address)
             with open(self.file_path_mapping[request.file_name], "rb") as f:
@@ -24,6 +31,10 @@ class Peer(napster_pb2_grpc.PeerServicer):
 
     # Methods for interacting with the central server
     def register_with_server(self):
+        """
+        Register the peer with the central server
+        :return: None
+        """
         channel = grpc.insecure_channel(self.server_address)
         stub = napster_pb2_grpc.NapsterServerStub(channel)
         response = stub.RegisterPeer(
@@ -32,6 +43,13 @@ class Peer(napster_pb2_grpc.PeerServicer):
         print(f"Server response: {response.message}")
 
     def update_files(self, added_files, removed_files):
+        """
+        Send an update to the central server about the files added and removed by the peer
+        :param added_files: List of files added by the peer
+        :param removed_files: List of files removed by the peer
+        :return: None
+        """
+        # TODO: Check if the files are actually present in the directory
         channel = grpc.insecure_channel(self.server_address)
         stub = napster_pb2_grpc.NapsterServerStub(channel)
         response = stub.UpdateFiles(
@@ -42,27 +60,48 @@ class Peer(napster_pb2_grpc.PeerServicer):
         print(f"Server response: {response.message}")
 
     def deregister_from_server(self):
+        """
+        Deregister the peer from the central server
+        :return: None
+        """
         channel = grpc.insecure_channel(self.server_address)
         stub = napster_pb2_grpc.NapsterServerStub(channel)
         response = stub.DeregisterPeer(napster_pb2.PeerInfo(address=self.peer_address, files=[]))
         print(f"Server response: {response.message}")
 
     # Methods for interacting with other peers
+    # TODO: change function name probably since its get file owners
     def request_file(self, file_name):
+        """
+        Request a file from the network and get the FileOwner from the central server
+        :param file_name: The name of the file to request
+        :return: None
+        """
         channel = grpc.insecure_channel(self.server_address)
         stub = napster_pb2_grpc.NapsterServerStub(channel)
         file_response = stub.GetFileOwner(napster_pb2.FileRequest(file_name=file_name, peer_address=self.peer_address))
         if file_response.peer_address:
             print(f"File '{file_name}' found at {file_response.peer_address}")
-            self.download_file(file_response.peer_address, file_name)
+            self.download_file(file_response.peer_address, file_name, file_response.is_dummy)
         else:
             print(f"File '{file_name}' not found on the network")
 
-    def download_file(self, peer_address, file_name):
+    def download_file(self, peer_address, file_name, is_dummy):
+        """
+        Download a file from a peer
+        :param peer_address: The address of the peer to download the file from
+        :param file_name: The name of the file to download
+        :return: None
+        """
         channel = grpc.insecure_channel(peer_address)
-        stub = napster_pb2_grpc.PeerStub(channel)
+        if is_dummy:
+            stub = napster_pb2_grpc.DummyPeerStub(channel)
+            print("Connecting to dummy peer...")
+        else:
+            stub = napster_pb2_grpc.PeerStub(channel)
+            
         try:
-            with open(os.path.join(f"downloads_{self.peer_address}", file_name), "wb") as f:
+            with open(os.path.join(peer.downloads_folder, file_name), "wb") as f:
                 print(f"Downloading file '{file_name}'...")
                 for chunk in stub.GetFile(napster_pb2.FileRequest(file_name=file_name, peer_address=self.peer_address)):
                     f.write(chunk.content)
@@ -112,8 +151,8 @@ if __name__ == "__main__":
 
         if choice == "1":
             # Make a directory to store downloaded files if it doesn't exist
-            if not os.path.exists(f"downloads_{peer_address}"):
-                os.makedirs(f"downloads_{peer_address}")
+            if not os.path.exists(peer.downloads_folder):
+                os.makedirs(peer.downloads_folder)
             file_name = input("Enter the name of the file to request: ")
             peer.request_file(file_name)
         elif choice == "2":

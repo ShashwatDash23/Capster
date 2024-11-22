@@ -26,7 +26,7 @@ def parse_peer_arguments(args):
     :param args: List of command-line arguments (excluding the script name).
     :return: A tuple containing:
              - server_ip:port (str): IP address of the server with port.
-             - peer_port (str): Port number for the peer.
+             - peer_ip:port (str): IP address of the peer with port.
              - files (list): List of .mp3 files to mount.
              - path_mapping (dict): Mapping of file names to absolute file paths.
     """

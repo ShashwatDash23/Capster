@@ -224,3 +224,97 @@ class Peer(object):
             napster__pb2.FileDataChunk.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+
+class DummyPeerStub(object):
+    """Missing associated documentation comment in .proto file."""
+
+    def __init__(self, channel):
+        """Constructor.
+
+        Args:
+            channel: A grpc.Channel.
+        """
+        self.DuplicatePeerFile = channel.unary_unary(
+                '/DummyPeer/DuplicatePeerFile',
+                request_serializer=napster__pb2.FileRequest.SerializeToString,
+                response_deserializer=napster__pb2.Status.FromString,
+                )
+        self.GetFile = channel.unary_stream(
+                '/DummyPeer/GetFile',
+                request_serializer=napster__pb2.FileRequest.SerializeToString,
+                response_deserializer=napster__pb2.FileDataChunk.FromString,
+                )
+
+
+class DummyPeerServicer(object):
+    """Missing associated documentation comment in .proto file."""
+
+    def DuplicatePeerFile(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetFile(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+
+def add_DummyPeerServicer_to_server(servicer, server):
+    rpc_method_handlers = {
+            'DuplicatePeerFile': grpc.unary_unary_rpc_method_handler(
+                    servicer.DuplicatePeerFile,
+                    request_deserializer=napster__pb2.FileRequest.FromString,
+                    response_serializer=napster__pb2.Status.SerializeToString,
+            ),
+            'GetFile': grpc.unary_stream_rpc_method_handler(
+                    servicer.GetFile,
+                    request_deserializer=napster__pb2.FileRequest.FromString,
+                    response_serializer=napster__pb2.FileDataChunk.SerializeToString,
+            ),
+    }
+    generic_handler = grpc.method_handlers_generic_handler(
+            'DummyPeer', rpc_method_handlers)
+    server.add_generic_rpc_handlers((generic_handler,))
+
+
+ # This class is part of an EXPERIMENTAL API.
+class DummyPeer(object):
+    """Missing associated documentation comment in .proto file."""
+
+    @staticmethod
+    def DuplicatePeerFile(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/DummyPeer/DuplicatePeerFile',
+            napster__pb2.FileRequest.SerializeToString,
+            napster__pb2.Status.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def GetFile(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(request, target, '/DummyPeer/GetFile',
+            napster__pb2.FileRequest.SerializeToString,
+            napster__pb2.FileDataChunk.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)

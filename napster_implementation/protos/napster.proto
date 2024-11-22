@@ -11,6 +11,11 @@ service Peer {
   rpc GetFile(FileRequest) returns (stream FileDataChunk);
 }
 
+service DummyPeer {
+  rpc DuplicatePeerFile(FileRequest) returns (Status);
+  rpc GetFile(FileRequest) returns (stream FileDataChunk);
+}
+
 message PeerInfo {
   string address = 1; // IP:Port of the peer
   repeated string files = 2; // List of file names
@@ -24,6 +29,7 @@ message FileRequest {
 message FileResponse {
   string peer_address = 1; // Address of the peer that has the file
   string message = 2;      // Error or success message
+  bool is_dummy = 3;        // Whether the peer is a dummy peer
 }
 
 message ServerResponse {
@@ -39,4 +45,13 @@ message FileUpdateRequest {
 
 message FileDataChunk {
   bytes content = 1; // The actual file data
+}
+
+message Status {
+  StatusType message = 1; // Error or success message
+}
+
+enum StatusType {
+  SUCCESS = 0;
+  ERROR = 1;
 }
