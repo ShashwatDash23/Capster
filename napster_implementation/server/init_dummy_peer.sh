@@ -15,7 +15,8 @@ server_ip=$1
 port=$2
 
 # Create a dummy peer
-echo "Creating a dummy peer with port number $port"
+echo "[init_dummy_peer.sh] Creating a dummy peer with port number $port"
 cd ../dummy_peer
-python3 dummy_peer.py -s $server_ip -p $port
+python3 dummy_peer.py -s $server_ip -p $port &
+echo "[init_dummy_peer.sh] Dummy peer created successfully"
 cd -

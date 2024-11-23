@@ -10,10 +10,10 @@ import napster_pb2, napster_pb2_grpc
 
 class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
     def __init__(self, ):
-        self.file_index = defaultdict(defaultdict(list))  # Maps file name to host peer IP:Port address(es) which are mapped to the peers that have the file
+        self.file_index = defaultdict(lambda: defaultdict(list))  # Maps file name to host peer IP:Port address(es) which are mapped to the peers that have the file
         self.dummy_peer_size = defaultdict(int) # Maps dummy peer IP:Port address to the number of files it has
         self.address = f"{get_local_ip()}:{get_free_port()}"
-        self.dummy_peer_capacity = 1
+        self.dummy_peer_capacity = 2
         self.min_free_dummies = 1
 
         # Start the dummy peer servers
@@ -61,7 +61,7 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
             is_dummy = [True if peer_address in self.dummy_peer_size else False for peer_address in peer_addresses]
             print("Sending owners of file: ", request.file_name, "to peer: ", request.peer_address, "is_dummy: ", is_dummy, "owners: ", peer_addresses)
             return napster_pb2.FileResponse(peer_addresses=peer_addresses, message="File found", is_dummy=is_dummy)
-        return napster_pb2.FileResponse(peer_address="", message="File not found")
+        return napster_pb2.FileResponse(peer_addresses="", message="File not found")
 
     def UpdateFiles(self, request, context):
         """
@@ -74,7 +74,7 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
 
         if not request.removed_files:
             # Check if any of the files to be added have already been added by the same peer before
-            for file in request.files:
+            for file in request.added_files:
                 if request.address in self.file_index[file]:
                     print(f"File '{file}' already exists in the server")
                     return napster_pb2.ServerResponse(success=False, message=f"File '{file}' already exists in the server")

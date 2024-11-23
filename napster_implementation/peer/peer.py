@@ -21,6 +21,7 @@ class Peer(napster_pb2_grpc.PeerServicer):
         :param context: Context object
         :return: FileDataChunk object containing the file content
         """
+        # print("hi: ", request.peer_address)
         if request.file_name in self.file_path_mapping:
             print("Sending file:", request.file_name, "to peer:", request.peer_address)
             with open(self.file_path_mapping[request.file_name], "rb") as f:
@@ -85,10 +86,10 @@ class Peer(napster_pb2_grpc.PeerServicer):
         channel = grpc.insecure_channel(self.server_address)
         stub = napster_pb2_grpc.NapsterServerStub(channel)
         file_response = stub.GetFileOwner(napster_pb2.FileRequest(file_name=file_name, peer_address=self.peer_address))
-        if file_response.peer_address:
-            print(f"File '{file_name}' found at {file_response.peer_address}")
+        if file_response.peer_addresses:
+            print(f"File '{file_name}' found at {file_response.peer_addresses}")
             idx = 0 # TODO: take this as input from user
-            self.download_file(file_response.peer_address[idx], file_name, file_response.is_dummy[idx])
+            self.download_file(file_response.peer_addresses[idx], file_name, file_response.is_dummy[idx])
         else:
             print(f"File '{file_name}' not found on the network")
 
@@ -162,11 +163,13 @@ if __name__ == "__main__":
             file_name = input("Enter the name of the file to request: ")
             peer.request_file(file_name)
         elif choice == "2":
-            file_name = input("Enter the name of the file to add: ")
-            peer.file_path_mapping[file_name] = os.path.abspath(file_name)
+            file_path = input("Enter the name of the file to add: ")
+            file_name = os.path.basename(file_path)
+            peer.file_path_mapping[file_name] = os.path.abspath(file_path)
             peer.update_files(added_files=[file_name], removed_files=[])
         elif choice == "3":
-            file_name = input("Enter the name of the file to remove: ")
+            file_path = input("Enter the name of the file to remove: ")
+            file_name = os.path.basename(file_path)
             if file_name in peer.file_path_mapping:
                 del peer.file_path_mapping[file_name]
                 peer.update_files(added_files=[], removed_files=[file_name])

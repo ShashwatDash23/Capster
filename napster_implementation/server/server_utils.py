@@ -5,6 +5,7 @@ import subprocess
 import napster_pb2, napster_pb2_grpc
 import numpy as np
 from itertools import chain
+import time
 
 def get_local_ip():
     """
@@ -64,12 +65,24 @@ def add_new_dummy_peer(dummy_peer_size):
         dummy_peer_port = get_free_port()
         dummy_address = f"{get_local_ip()}:{str(dummy_peer_port)}"
         dummy_peer_size[dummy_address] = 0
-        subprocess.Popen(["bash", "init_dummy_peer.sh", get_local_ip(), str(dummy_peer_port)])
-        print(f"Started dummy peer server on port {dummy_peer_port}")
+        subprocess.run(["bash", "init_dummy_peer.sh", get_local_ip(), str(dummy_peer_port)])#, capture_output=True, text=True)
+        channel = grpc.insecure_channel(dummy_address)
+        stub = napster_pb2_grpc.DummyPeerStub(channel)
+        while True:
+            try:
+                status = stub.Ping(napster_pb2.Empty())
+                print("status: ", status.message)
+                if status.message == napster_pb2.StatusType.SUCCESS:
+                    print(f"The dummy peer has finally started at {dummy_address}")
+                    break
+            except Exception as e:
+                # print(f"Error starting dummy peer server: {e}")
+                time.sleep(0.5)
+            
     except Exception as e:
         print(f"Error starting dummy peer server: {e}")
         
-def send_duplication_request(dummy_peer_size, file_name, request_address, dummy_peer_capacity, file_index, min_free_dummies = 1, dummy_peer_address = None):
+def send_duplication_request(dummy_peer_size, file_name, request_address, dummy_peer_capacity, file_index, dummy_peer_address, min_free_dummies = 1):
     """
     Sends a request to a dummy peer to duplicate a file.
     :param dummy_peer_size: The number of files each dummy peer currently has.
@@ -82,6 +95,7 @@ def send_duplication_request(dummy_peer_size, file_name, request_address, dummy_
     try:
         channel = grpc.insecure_channel(dummy_peer_address)
         stub = napster_pb2_grpc.DummyPeerStub(channel)
+        print("hello")
         status = stub.DuplicatePeerFile(napster_pb2.FileRequest(file_name=file_name, peer_address=request_address))
         if status.message == napster_pb2.StatusType.SUCCESS:
             dummy_peer_size[dummy_peer_address] += 1
@@ -137,6 +151,10 @@ def duplicate_at_dummy_peer(dummy_peer_size, file_name, request_address, dummy_p
 
     total_weight = sum(weights)
     probabilities = [weight / total_weight for weight in weights]
+    epsilon = 1e-3
+    nonzero_probabilities = sum([1 for prob in probabilities if prob > 0])
+    zero_probabilities = len(probabilities) - nonzero_probabilities
+    probabilities = [prob - epsilon * zero_probabilities/nonzero_probabilities if prob > epsilon else epsilon for prob in probabilities]
 
     print(probabilities)
 
@@ -149,10 +167,10 @@ def duplicate_at_dummy_peer(dummy_peer_size, file_name, request_address, dummy_p
             continue
         else:
             print("Selecting dummy peer:", dummy_peer_address)
-            send_duplication_request(file_name, request_address, dummy_peer_size, file_index, dummy_peer_capacity, min_free_dummies)
+            send_duplication_request(dummy_peer_size, file_name, request_address, dummy_peer_capacity, file_index, dummy_peer_address, min_free_dummies)
             return
             
     # If all dummy peers already have the file name, force save the file to the first dummy peer
     dummy_peer_address = ranked_dummy_peers[0]
     send_removal_request(dummy_peer_size, dummy_peer_address, file_name, file_index)
-    send_duplication_request(file_name, request_address, dummy_peer_size, file_index, dummy_peer_capacity, min_free_dummies)
+    send_duplication_request(dummy_peer_size, file_name, request_address, dummy_peer_capacity, file_index, dummy_peer_address, min_free_dummies)

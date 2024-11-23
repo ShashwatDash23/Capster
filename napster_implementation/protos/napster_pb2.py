@@ -13,33 +13,35 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rnapster.proto\"*\n\x08PeerInfo\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x01(\t\x12\r\n\x05\x66iles\x18\x02 \x03(\t\"6\n\x0b\x46ileRequest\x12\x14\n\x0cpeer_address\x18\x01 \x01(\t\x12\x11\n\tfile_name\x18\x02 \x01(\t\"G\n\x0c\x46ileResponse\x12\x14\n\x0cpeer_address\x18\x01 \x01(\t\x12\x0f\n\x07message\x18\x02 \x01(\t\x12\x10\n\x08is_dummy\x18\x03 \x01(\x08\"2\n\x0eServerResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\"P\n\x11\x46ileUpdateRequest\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x01(\t\x12\x13\n\x0b\x61\x64\x64\x65\x64_files\x18\x02 \x03(\t\x12\x15\n\rremoved_files\x18\x03 \x03(\t\" \n\rFileDataChunk\x12\x0f\n\x07\x63ontent\x18\x01 \x01(\x0c\"&\n\x06Status\x12\x1c\n\x07message\x18\x01 \x01(\x0e\x32\x0b.StatusType*$\n\nStatusType\x12\x0b\n\x07SUCCESS\x10\x00\x12\t\n\x05\x45RROR\x10\x01\x32\xca\x01\n\rNapsterServer\x12*\n\x0cRegisterPeer\x12\t.PeerInfo\x1a\x0f.ServerResponse\x12+\n\x0cGetFileOwner\x12\x0c.FileRequest\x1a\r.FileResponse\x12\x32\n\x0bUpdateFiles\x12\x12.FileUpdateRequest\x1a\x0f.ServerResponse\x12,\n\x0e\x44\x65registerPeer\x12\t.PeerInfo\x1a\x0f.ServerResponse21\n\x04Peer\x12)\n\x07GetFile\x12\x0c.FileRequest\x1a\x0e.FileDataChunk0\x01\x32\x62\n\tDummyPeer\x12*\n\x11\x44uplicatePeerFile\x12\x0c.FileRequest\x1a\x07.Status\x12)\n\x07GetFile\x12\x0c.FileRequest\x1a\x0e.FileDataChunk0\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rnapster.proto\"*\n\x08PeerInfo\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x01(\t\x12\r\n\x05\x66iles\x18\x02 \x03(\t\"6\n\x0b\x46ileRequest\x12\x14\n\x0cpeer_address\x18\x01 \x01(\t\x12\x11\n\tfile_name\x18\x02 \x01(\t\"I\n\x0c\x46ileResponse\x12\x16\n\x0epeer_addresses\x18\x01 \x03(\t\x12\x0f\n\x07message\x18\x02 \x01(\t\x12\x10\n\x08is_dummy\x18\x03 \x03(\x08\"2\n\x0eServerResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\"P\n\x11\x46ileUpdateRequest\x12\x0f\n\x07\x61\x64\x64ress\x18\x01 \x01(\t\x12\x13\n\x0b\x61\x64\x64\x65\x64_files\x18\x02 \x03(\t\x12\x15\n\rremoved_files\x18\x03 \x03(\t\" \n\rFileDataChunk\x12\x0f\n\x07\x63ontent\x18\x01 \x01(\x0c\"&\n\x06Status\x12\x1c\n\x07message\x18\x01 \x01(\x0e\x32\x0b.StatusType\"\x07\n\x05\x45mpty*$\n\nStatusType\x12\x0b\n\x07SUCCESS\x10\x00\x12\t\n\x05\x45RROR\x10\x01\x32\xca\x01\n\rNapsterServer\x12*\n\x0cRegisterPeer\x12\t.PeerInfo\x1a\x0f.ServerResponse\x12+\n\x0cGetFileOwner\x12\x0c.FileRequest\x1a\r.FileResponse\x12\x32\n\x0bUpdateFiles\x12\x12.FileUpdateRequest\x1a\x0f.ServerResponse\x12,\n\x0e\x44\x65registerPeer\x12\t.PeerInfo\x1a\x0f.ServerResponse21\n\x04Peer\x12)\n\x07GetFile\x12\x0c.FileRequest\x1a\x0e.FileDataChunk0\x01\x32\xa0\x01\n\tDummyPeer\x12#\n\nDeleteFile\x12\x0c.FileRequest\x1a\x07.Status\x12*\n\x11\x44uplicatePeerFile\x12\x0c.FileRequest\x1a\x07.Status\x12)\n\x07GetFile\x12\x0c.FileRequest\x1a\x0e.FileDataChunk0\x01\x12\x17\n\x04Ping\x12\x06.Empty\x1a\x07.Statusb\x06proto3')
 
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, globals())
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'napster_pb2', globals())
 if _descriptor._USE_C_DESCRIPTORS == False:
 
   DESCRIPTOR._options = None
-  _STATUSTYPE._serialized_start=398
-  _STATUSTYPE._serialized_end=434
+  _STATUSTYPE._serialized_start=409
+  _STATUSTYPE._serialized_end=445
   _PEERINFO._serialized_start=17
   _PEERINFO._serialized_end=59
   _FILEREQUEST._serialized_start=61
   _FILEREQUEST._serialized_end=115
   _FILERESPONSE._serialized_start=117
-  _FILERESPONSE._serialized_end=188
-  _SERVERRESPONSE._serialized_start=190
-  _SERVERRESPONSE._serialized_end=240
-  _FILEUPDATEREQUEST._serialized_start=242
-  _FILEUPDATEREQUEST._serialized_end=322
-  _FILEDATACHUNK._serialized_start=324
-  _FILEDATACHUNK._serialized_end=356
-  _STATUS._serialized_start=358
-  _STATUS._serialized_end=396
-  _NAPSTERSERVER._serialized_start=437
-  _NAPSTERSERVER._serialized_end=639
-  _PEER._serialized_start=641
-  _PEER._serialized_end=690
-  _DUMMYPEER._serialized_start=692
-  _DUMMYPEER._serialized_end=790
+  _FILERESPONSE._serialized_end=190
+  _SERVERRESPONSE._serialized_start=192
+  _SERVERRESPONSE._serialized_end=242
+  _FILEUPDATEREQUEST._serialized_start=244
+  _FILEUPDATEREQUEST._serialized_end=324
+  _FILEDATACHUNK._serialized_start=326
+  _FILEDATACHUNK._serialized_end=358
+  _STATUS._serialized_start=360
+  _STATUS._serialized_end=398
+  _EMPTY._serialized_start=400
+  _EMPTY._serialized_end=407
+  _NAPSTERSERVER._serialized_start=448
+  _NAPSTERSERVER._serialized_end=650
+  _PEER._serialized_start=652
+  _PEER._serialized_end=701
+  _DUMMYPEER._serialized_start=704
+  _DUMMYPEER._serialized_end=864
 # @@protoc_insertion_point(module_scope)

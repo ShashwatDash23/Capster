@@ -15,6 +15,7 @@ service DummyPeer {
   rpc DeleteFile(FileRequest) returns (Status);
   rpc DuplicatePeerFile(FileRequest) returns (Status);
   rpc GetFile(FileRequest) returns (stream FileDataChunk);
+  rpc Ping(Empty) returns (Status);
 }
 
 message PeerInfo {
@@ -55,4 +56,7 @@ message Status {
 enum StatusType {
   SUCCESS = 0;
   ERROR = 1;
+}
+
+message Empty {
 }

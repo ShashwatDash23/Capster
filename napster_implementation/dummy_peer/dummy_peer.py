@@ -16,6 +16,15 @@ class DummyPeer(napster_pb2_grpc.DummyPeerServicer):
         if not os.path.exists(self.downloads_folder):
             os.makedirs(self.downloads_folder)
 
+    def Ping(self, request, context):
+        """
+        Dummy ping function to check if the server is up
+        :param request: Request object
+        :param context: Context object
+        :return: Status message indicating the success of the operation
+        """
+        return napster_pb2.Status(message=napster_pb2.StatusType.SUCCESS)
+
     # Peer gRPC Servicer Implementation
     def GetFile(self, request, context):
         """
@@ -42,9 +51,11 @@ class DummyPeer(napster_pb2_grpc.DummyPeerServicer):
         :param context: Context object
         :return: Status message indicating the success of the operation
         """
+        print(request.peer_address)
         channel = grpc.insecure_channel(request.peer_address)
         stub = napster_pb2_grpc.PeerStub(channel)
         try:
+            print(self.downloads_folder, request.file_name)
             with open(os.path.join(self.downloads_folder, request.file_name), "wb") as f:
                 print(f"Duplicating file '{request.file_name}'...")
                 for chunk in stub.GetFile(napster_pb2.FileRequest(file_name=request.file_name, peer_address=self.peer_address)):
