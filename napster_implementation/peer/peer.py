@@ -41,7 +41,11 @@ class Peer(napster_pb2_grpc.PeerServicer):
         response = stub.RegisterPeer(
             napster_pb2.PeerInfo(address=self.peer_address, files=list(self.file_path_mapping.keys()))
         )
-        print(f"Server response: {response.message}")
+        if response.success:
+            print("Registered successfully")
+        else:
+            print(f"Failed to register: {response.message}")
+            self.file_path_mapping = {}
 
     def update_files(self, added_files, removed_files):
         """
@@ -83,7 +87,8 @@ class Peer(napster_pb2_grpc.PeerServicer):
         file_response = stub.GetFileOwner(napster_pb2.FileRequest(file_name=file_name, peer_address=self.peer_address))
         if file_response.peer_address:
             print(f"File '{file_name}' found at {file_response.peer_address}")
-            self.download_file(file_response.peer_address, file_name, file_response.is_dummy)
+            idx = 0 # TODO: take this as input from user
+            self.download_file(file_response.peer_address[idx], file_name, file_response.is_dummy[idx])
         else:
             print(f"File '{file_name}' not found on the network")
 

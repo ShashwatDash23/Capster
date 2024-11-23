@@ -56,6 +56,23 @@ class DummyPeer(napster_pb2_grpc.DummyPeerServicer):
             print(f"Error duplicating file {request.file_name} from peer {request.peer_address}: {e.details()}")
             return napster_pb2.Status(message=napster_pb2.StatusType.ERROR)
         
+    def DeleteFile(self, request, context):
+        """
+        Delete its copy of the file which it got from another peer
+        :param request: Request object containing the file name
+        :param context: Context object
+        :return: Status message indicating the success of the operation
+        """
+        
+        try:
+            os.remove(os.path.join(self.downloads_folder, request.file_name))
+            self.files.remove(request.file_name)
+            print(f"File {request.file_name} deleted")
+            return napster_pb2.Status(message=napster_pb2.StatusType.SUCCESS)
+        except FileNotFoundError:
+            print(f"File {request.file_name} not found")
+            return napster_pb2.Status(message=napster_pb2.StatusType.ERROR)
+        
     # Start the dummy peer server
     def serve(self):
         server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))

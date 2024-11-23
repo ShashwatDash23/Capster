@@ -10,7 +10,7 @@ import napster_pb2, napster_pb2_grpc
 
 class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
     def __init__(self, ):
-        self.file_index = defaultdict(list)  # Maps file name to peer IP:Port address(es)
+        self.file_index = defaultdict(defaultdict(list))  # Maps file name to host peer IP:Port address(es) which are mapped to the peers that have the file
         self.dummy_peer_size = defaultdict(int) # Maps dummy peer IP:Port address to the number of files it has
         self.address = f"{get_local_ip()}:{get_free_port()}"
         self.dummy_peer_capacity = 1
@@ -30,27 +30,37 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         :param context: Context object
         :return: ServerResponse object containing the success status and message
         """
+        # Check if the request address is already a key in any of the file_index dictionaries
         for file in request.files:
-            self.file_index[file] += [request.address]
+            if request.address in self.file_index[file]:
+                print(f"File '{file}' already exists in the server")
+                return napster_pb2.ServerResponse(success=False, message=f"File '{file}' already exists in the server")
+        
+        # Files not present, so add them
+        for file in request.files:
+            self.file_index[file][request.address] += [request.address]
             print("Received file:", file, "from peer:", request.address)
-            replicate_at_dummy_peer(self.dummy_peer_size, file, request.address, self.dummy_peer_capacity, self.file_index, self.min_free_dummies)
+            duplicate_at_dummy_peer(self.dummy_peer_size, file, request.address, self.dummy_peer_capacity, self.file_index, self.min_free_dummies)
             print("Dummy peer size: ", self.dummy_peer_size)
         return napster_pb2.ServerResponse(success=True, message="Registered successfully")
 
     def GetFileOwner(self, request, context):
         """
-        Get the owner of the file
+        Get the owner of the files
         :param request: Request object containing the file name
         :param context: Context object
-        :return: FileResponse object containing the peer address of the owner and message
+        :return: FileResponse object containing the peer addresses of the owners and message
         """
         if request.file_name in self.file_index:
-            peer_idx = random.randint(0, len(self.file_index[request.file_name]) - 1) #TODO: Update logic
-            print("file_index: ", self.file_index[request.file_name], "peer_idx: ", peer_idx)
-            peer_address = self.file_index[request.file_name][peer_idx] # IP:Port address of the peer
-            is_dummy = True if peer_address in self.dummy_peer_size else False
-            print("Sending file: ", request.file_name, "to peer: ", request.peer_address, "is_dummy: ", is_dummy, "owner: ", peer_address)
-            return napster_pb2.FileResponse(peer_address=peer_address, message="File found", is_dummy=is_dummy)
+            # Get the list of all peers that have the file
+            peer_addresses = set()
+            for sublist in self.file_index[request.file_name].values():
+                peer_addresses.update(sublist)
+            peer_addresses = list(peer_addresses) 
+            
+            is_dummy = [True if peer_address in self.dummy_peer_size else False for peer_address in peer_addresses]
+            print("Sending owners of file: ", request.file_name, "to peer: ", request.peer_address, "is_dummy: ", is_dummy, "owners: ", peer_addresses)
+            return napster_pb2.FileResponse(peer_addresses=peer_addresses, message="File found", is_dummy=is_dummy)
         return napster_pb2.FileResponse(peer_address="", message="File not found")
 
     def UpdateFiles(self, request, context):
@@ -61,13 +71,28 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         :return: ServerResponse object containing the success status and message
         """
         # TODO: handle updating files
-        for file in request.added_files:
-            self.file_index[file] += [request.address]
-            print("Received file:", file, "from peer:", request.address)
-            replicate_at_dummy_peer(self.dummy_peer_size, file, request.address, self.dummy_peer_capacity, self.file_index, self.min_free_dummies)
-            print("Dummy peer size: ", self.dummy_peer_size)
+
+        if not request.removed_files:
+            # Check if any of the files to be added have already been added by the same peer before
+            for file in request.files:
+                if request.address in self.file_index[file]:
+                    print(f"File '{file}' already exists in the server")
+                    return napster_pb2.ServerResponse(success=False, message=f"File '{file}' already exists in the server")
+
+            for file in request.added_files:
+                self.file_index[file][request.address] += [request.address]
+                print("Received file:", file, "from peer:", request.address)
+                duplicate_at_dummy_peer(self.dummy_peer_size, file, request.address, self.dummy_peer_capacity, self.file_index, self.min_free_dummies)
+                print("Dummy peer size: ", self.dummy_peer_size)
+            return napster_pb2.ServerResponse(success=True, message=f"Files: {request.added_files} have been added successfully.")
+    
+        # Check if any of the files to be removed are not present 
         for file in request.removed_files:
-            remove_host(request.address, self.file_index, file) # TODO: Remove files from the dummy peer
+            if file not in self.file_index:
+                print(f"Could not remove file '{file}' because it isn't there")
+                return napster_pb2.ServerResponse(success=False, message=f"Could not remove file '{file}' because it isn't there")
+        for file in request.removed_files:
+            remove_host(request.address, self.file_index, self.dummy_peer_size, file)
         return napster_pb2.ServerResponse(success=True, message="Files updated successfully")
 
     def DeregisterPeer(self, request, context):
@@ -77,7 +102,7 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         :param context: Context object
         :return: ServerResponse object containing the success status and message
         """
-        remove_host(request.address, self.file_index) # TODO: Remove files from the dummy peer
+        remove_host(request.address, self.file_index, self.dummy_peer_size)
         return napster_pb2.ServerResponse(success=True, message="Deregistered successfully")
 
 

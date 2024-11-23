@@ -12,6 +12,7 @@ service Peer {
 }
 
 service DummyPeer {
+  rpc DeleteFile(FileRequest) returns (Status);
   rpc DuplicatePeerFile(FileRequest) returns (Status);
   rpc GetFile(FileRequest) returns (stream FileDataChunk);
 }
@@ -22,14 +23,14 @@ message PeerInfo {
 }
 
 message FileRequest {
-  string peer_address = 1; // Address of the peer sending the request
+  string peer_address = 1; // Address of the peer sending the request (in case of dummy, the address of the peer that has the file)
   string file_name = 2;
 }
 
 message FileResponse {
-  string peer_address = 1; // Address of the peer that has the file
+  repeated string peer_addresses = 1; // Address of the peer that has the file
   string message = 2;      // Error or success message
-  bool is_dummy = 3;        // Whether the peer is a dummy peer
+  repeated bool is_dummy = 3;        // Whether the peer is a dummy peer
 }
 
 message ServerResponse {
