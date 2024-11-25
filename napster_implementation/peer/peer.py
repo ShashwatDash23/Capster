@@ -7,11 +7,25 @@ from peer_utils import parse_peer_arguments
 import napster_pb2, napster_pb2_grpc
 
 class Peer(napster_pb2_grpc.PeerServicer):
-    def __init__(self, server_address, peer_address, file_path_mapping):
-        self.server_address = server_address
+    def __init__(self, peer_address, file_path_mapping):
+        # self.server_address = server_address
         self.peer_address = peer_address
         self.file_path_mapping = file_path_mapping
         self.downloads_folder = f"downloads_{peer_address}"
+        self.load_balancer_address = "localhost:50052" # TODO: change
+
+    def get_broker_address(self):
+        """
+        Fetch the broker address from the load balancer using round-robin.
+        :return: The broker address assigned by the load balancer
+        """
+        channel = grpc.insecure_channel(self.load_balancer_address)
+        stub = napster_pb2_grpc.LoadBalancerStub(channel)
+        response = stub.GetBrokerForRequest(napster_pb2.Empty())
+        if response.status == napster_pb2.StatusType.SUCCESS:
+            return response.address
+        else: # TODO: possibly add a default broker address
+            raise Exception("Failed to fetch broker address from load balancer")
 
     # Peer gRPC Servicer Implementation
     def GetFile(self, request, context):
@@ -37,7 +51,11 @@ class Peer(napster_pb2_grpc.PeerServicer):
         Register the peer with the central server
         :return: None
         """
-        channel = grpc.insecure_channel(self.server_address)
+        broker_address = self.get_broker_address()
+        # print(broker_address)
+        # broker_address = "192.168.2.223:50051"
+        channel = grpc.insecure_channel(broker_address)
+        print("Channel created: ", channel)
         stub = napster_pb2_grpc.NapsterServerStub(channel)
         response = stub.RegisterPeer(
             napster_pb2.PeerInfo(address=self.peer_address, files=list(self.file_path_mapping.keys()))
@@ -56,7 +74,8 @@ class Peer(napster_pb2_grpc.PeerServicer):
         :return: None
         """
         # TODO: Check if the files are actually present in the directory
-        channel = grpc.insecure_channel(self.server_address)
+        broker_address = self.get_broker_address()
+        channel = grpc.insecure_channel(broker_address)
         stub = napster_pb2_grpc.NapsterServerStub(channel)
         response = stub.UpdateFiles(
             napster_pb2.FileUpdateRequest(
@@ -70,7 +89,8 @@ class Peer(napster_pb2_grpc.PeerServicer):
         Deregister the peer from the central server
         :return: None
         """
-        channel = grpc.insecure_channel(self.server_address)
+        broker_address = self.get_broker_address()
+        channel = grpc.insecure_channel(broker_address)
         stub = napster_pb2_grpc.NapsterServerStub(channel)
         response = stub.DeregisterPeer(napster_pb2.PeerInfo(address=self.peer_address, files=[]))
         print(f"Server response: {response.message}")
@@ -83,7 +103,8 @@ class Peer(napster_pb2_grpc.PeerServicer):
         :param file_name: The name of the file to request
         :return: None
         """
-        channel = grpc.insecure_channel(self.server_address)
+        broker_address = self.get_broker_address()
+        channel = grpc.insecure_channel(broker_address)
         stub = napster_pb2_grpc.NapsterServerStub(channel)
         file_response = stub.GetFileOwner(napster_pb2.FileRequest(file_name=file_name, peer_address=self.peer_address))
         if file_response.peer_addresses:
@@ -129,8 +150,7 @@ if __name__ == "__main__":
 
     # Configuration
     try:
-        server_address, peer_address, file_path_mapping = parse_peer_arguments(sys.argv)
-        print(f"Server address: {server_address}")
+        peer_address, file_path_mapping = parse_peer_arguments(sys.argv)
         print(f"Peer address: {peer_address}")
         print(f"Files: {list(file_path_mapping.keys())}")
         print()
@@ -139,7 +159,7 @@ if __name__ == "__main__":
         sys.exit(1)
 
     # Create Peer instance
-    peer = Peer(server_address, peer_address, file_path_mapping)
+    peer = Peer(peer_address, file_path_mapping)
 
     # Start the peer server in a separate thread
     threading.Thread(target=peer.serve).start()

@@ -38,9 +38,8 @@ def parse_peer_arguments(args):
 
     if '-h' in args or '--help' in args:
         print("Usage:")
-        print("  python peer.py -s <server_ip> -p <peer_port> [-d <directory>] [-f <file1> <file2> ...]")
+        print("  python peer.py -p <peer_port> [-d <directory>] [-f <file1> <file2> ...]")
         print("Arguments:")
-        print("  -s <server_ip>         IP address of the server.")
         print("  -p <peer_port>         Port number for the peer.")
         print("  -d <directory>         Directory containing .mp3 files to mount.")
         print("  -f <file1> <file2>     One or more .mp3 files to mount.")
@@ -50,12 +49,7 @@ def parse_peer_arguments(args):
     i = 1
     while i < len(args):
         arg = args[i]
-        if arg == '-s':
-            if i + 1 >= len(args):
-                raise ValueError("Error: -s flag requires a server IP address.")
-            server_ip = args[i + 1]
-            i += 2
-        elif arg == '-p':
+        if arg == '-p':
             if i + 1 >= len(args):
                 raise ValueError("Error: -p flag requires a port number.")
             peer_port = args[i + 1]
@@ -87,12 +81,9 @@ def parse_peer_arguments(args):
         else:
             raise ValueError(f"Error: Unknown argument {arg}. Use -h or --help for usage information.")
 
-    # Validate required arguments
-    if not server_ip:
-        raise ValueError("Error: Server IP address is required (-s).")
     if not peer_port:
         raise ValueError("Error: Peer port is required (-p).")
     if not path_mapping:
         print("Warning: No files specified. Use -d or -f to mount files.")
 
-    return f"{server_ip}:{server_port}", f"{get_local_ip()}:{peer_port}", path_mapping
+    return f"{get_local_ip()}:{peer_port}", path_mapping

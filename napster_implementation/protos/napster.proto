@@ -18,9 +18,19 @@ service DummyPeer {
   rpc Ping(Empty) returns (Status);
 }
 
+service LoadBalancer {
+  rpc RegisterBroker(BrokerInfo) returns (ServerResponse);
+  rpc GetBrokerForRequest(Empty) returns (BrokerInfo);
+}
+
 message PeerInfo {
   string address = 1; // IP:Port of the peer
   repeated string files = 2; // List of file names
+}
+
+message BrokerInfo {
+  string address = 1; // IP:Port of the broker
+  StatusType status = 2; // Error or success message
 }
 
 message FileRequest {
@@ -53,10 +63,10 @@ message Status {
   StatusType message = 1; // Error or success message
 }
 
+message Empty {
+}
+
 enum StatusType {
   SUCCESS = 0;
   ERROR = 1;
-}
-
-message Empty {
 }

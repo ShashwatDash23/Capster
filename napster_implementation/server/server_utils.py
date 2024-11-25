@@ -66,6 +66,8 @@ def add_new_dummy_peer(dummy_peer_size):
         dummy_address = f"{get_local_ip()}:{str(dummy_peer_port)}"
         dummy_peer_size[dummy_address] = 0
         subprocess.run(["bash", "init_dummy_peer.sh", get_local_ip(), str(dummy_peer_port)])#, capture_output=True, text=True)
+        
+        # Tries to contact the dummy peer, we don't move on until it's up
         channel = grpc.insecure_channel(dummy_address)
         stub = napster_pb2_grpc.DummyPeerStub(channel)
         while True:
@@ -95,12 +97,12 @@ def send_duplication_request(dummy_peer_size, file_name, request_address, dummy_
     try:
         channel = grpc.insecure_channel(dummy_peer_address)
         stub = napster_pb2_grpc.DummyPeerStub(channel)
-        print("hello")
         status = stub.DuplicatePeerFile(napster_pb2.FileRequest(file_name=file_name, peer_address=request_address))
         if status.message == napster_pb2.StatusType.SUCCESS:
             dummy_peer_size[dummy_peer_address] += 1
             file_index[file_name][request_address] += [dummy_peer_address]
 
+            # If the number of free dummy peers is too low, we need to add a new one
             free_dummies = sum([1 for size in dummy_peer_size.values() if size < dummy_peer_capacity])
             if free_dummies <= min_free_dummies:
                 try:

@@ -9,12 +9,14 @@ from server_utils import *
 import napster_pb2, napster_pb2_grpc
 
 class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
-    def __init__(self, ):
+    def __init__(self, address="localhost:50051"):
         self.file_index = defaultdict(lambda: defaultdict(list))  # Maps file name to host peer IP:Port address(es) which are mapped to the peers that have the file
         self.dummy_peer_size = defaultdict(int) # Maps dummy peer IP:Port address to the number of files it has
-        self.address = f"{get_local_ip()}:{get_free_port()}"
+        self.address = address
         self.dummy_peer_capacity = 2
         self.min_free_dummies = 1
+
+        print("The broker address is: ", self.address)
 
         # Start the dummy peer servers
         for _i in range(2):
@@ -31,6 +33,7 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         :return: ServerResponse object containing the success status and message
         """
         # Check if the request address is already a key in any of the file_index dictionaries
+        print("We are at register peer")
         for file in request.files:
             if request.address in self.file_index[file]:
                 print(f"File '{file}' already exists in the server")
@@ -106,14 +109,27 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         return napster_pb2.ServerResponse(success=True, message="Deregistered successfully")
 
 
-def serve():
+def serve(broker_address):
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
-    napster_pb2_grpc.add_NapsterServerServicer_to_server(NapsterServerServicer(), server)
-    server.add_insecure_port("[::]:50051")
-    print("Napster server is running on port 50051")
+    napster_pb2_grpc.add_NapsterServerServicer_to_server(NapsterServerServicer(broker_address), server)
+    server.add_insecure_port(broker_address)
+    print(f"Napster server is running on {broker_address}")
     server.start()
     server.wait_for_termination()
 
+def register_with_load_balancer(broker_address):
+    # Assuming the load balancer has a fixed address (update this to your load balancer's address)
+    load_balancer_address = "localhost:50052" 
+    try:
+        channel = grpc.insecure_channel(load_balancer_address)
+        stub = napster_pb2_grpc.LoadBalancerStub(channel)
+        response = stub.RegisterBroker(napster_pb2.BrokerInfo(address=broker_address, status=napster_pb2.StatusType.SUCCESS))
+        print("Registered with load balancer:", response.message)
+        serve(broker_address)
+    except Exception as e:
+        print("Failed to register with load balancer:", e)
+
 
 if __name__ == "__main__":
-    serve()
+    broker_address = f"{get_local_ip()}:{get_free_port()}"
+    register_with_load_balancer(broker_address)
