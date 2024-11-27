@@ -33,20 +33,22 @@ def get_free_port():
         s.bind(('', 0))  # Bind to an available port
         return s.getsockname()[1]  # Return the port number
     
-def remove_host(peer_address, file_index, dummy_peer_size, file_name = None):
+def remove_host(peer_address, file_index, dummy_peer_size, remote_host=False, file_name = None):
     """
     Removes a peer from the file index. If file_name is provided, only removes the peer from that file.
     :param peer_address: The address of the peer to remove.
     :param file_index: The file index to remove the peer from.
+    :param remote_host: Whether the deletion is from a remote host. True means we don't send a request to the dummy peer.
     :param file_name: The name of the file to remove the peer from.
     :return: True if the peer was removed from the file index, False otherwise.
     """
     deleted_any = False
     for file, peers_dict in list(file_index.items()):
         if (not file_name or file == file_name) and peer_address in peers_dict:
-            # Delete the file from the dummy peer
-            dummy_peer_address = [addr for addr in peers_dict[peer_address] if addr != peer_address][0]
-            send_removal_request(dummy_peer_size, dummy_peer_address, file, file_index)
+            if not remote_host:
+                # Delete the file from the dummy peer
+                dummy_peer_address = [addr for addr in peers_dict[peer_address] if addr != peer_address][0]
+                send_removal_request(dummy_peer_size, dummy_peer_address, file, file_index)
             if len(peers_dict.keys()) == 1: # TODO: handle deletion of dummy peer addresses from these lists
                 del file_index[file]
             else:
@@ -101,7 +103,7 @@ def send_duplication_request(dummy_peer_size, file_name, request_address, dummy_
         stub = napster_pb2_grpc.DummyPeerStub(channel)
         status = stub.DuplicatePeerFile(napster_pb2.FileRequest(file_name=file_name, peer_address=request_address))
         if status.message == napster_pb2.StatusType.SUCCESS:
-            dummy_peer_size[dummy_peer_address] += 1
+            dummy_peer_size[dummy_peer_address] = status.file_count
             file_index[file_name][request_address] += [dummy_peer_address]
 
             # If the number of free dummy peers is too low, we need to add a new one
@@ -131,7 +133,7 @@ def send_removal_request(dummy_peer_size, dummy_peer_address, file_name, file_in
         stub = napster_pb2_grpc.DummyPeerStub(channel)
         status = stub.DeleteFile(napster_pb2.FileRequest(file_name=file_name))
         if status.message == napster_pb2.StatusType.SUCCESS:
-            dummy_peer_size[dummy_peer_address] -= 1
+            dummy_peer_size[dummy_peer_address] = status.file_count
             print(f"Removed file: {file_name} from dummy peer at {dummy_peer_address}")
         else:
             print(f"Failed to remove file: {file_name} from dummy peer at {dummy_peer_address}")
@@ -178,24 +180,6 @@ def duplicate_at_dummy_peer(dummy_peer_size, file_name, request_address, dummy_p
     dummy_peer_address = ranked_dummy_peers[0]
     send_removal_request(dummy_peer_size, dummy_peer_address, file_name, file_index)
     send_duplication_request(dummy_peer_size, file_name, request_address, dummy_peer_capacity, file_index, dummy_peer_address, min_free_dummies)
-
-# def proto_to_file_index(proto_dict):
-#     """
-#     Converts a Protobuf file_index to a standard file_index format.
-#     :param proto_dict: The Protobuf file_index format.
-#     :return: The standard file_index format.
-#     """
-#     print("We are here!!")
-#     file_index = defaultdict(lambda: defaultdict(list))
-
-#     for file_entry in proto_dict.file_index.items():
-#         file_name, host_peers = file_entry
-
-#         for peer_ip, peer_addresses in host_peers.peer_map.items():
-#             addresses = peer_addresses.addresses
-#             file_index[file_name][peer_ip].extend(addresses)
-
-#     return file_index
     
 def proto_to_file_index(file_index_proto):
     """
@@ -234,3 +218,16 @@ def file_index_to_proto(file_index):
         proto_file_index_map[file_name] = host_peers_proto
 
     return proto_file_index_map
+
+def proto_to_dummy_peer_size(dummy_peer_size_proto):
+    """
+    Converts a Protobuf DummyPeerSize message to a defaultdict(int).
+    :param dummy_peer_size_proto: The Protobuf DummyPeerSize message.
+    :return: A Python defaultdict(int) representation of the dummy peer size.
+    """
+    dummy_peer_size = defaultdict(int)
+
+    for dummy_peer, size in dummy_peer_size_proto.dummy_peers_index.items():
+        dummy_peer_size[dummy_peer] = size
+
+    return dummy_peer_size

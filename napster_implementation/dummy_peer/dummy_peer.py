@@ -11,7 +11,7 @@ class DummyPeer(napster_pb2_grpc.DummyPeerServicer):
         self.server_address = server_address
         self.peer_address = peer_address
         self.files = []
-        # self.downloads_folder = os.path.join("../dummy_peer", f"downloads_{peer_address}")
+        self.lock = threading.Lock()
         self.downloads_folder = f"downloads_{peer_address}"
         if not os.path.exists(self.downloads_folder):
             os.makedirs(self.downloads_folder)
@@ -52,20 +52,21 @@ class DummyPeer(napster_pb2_grpc.DummyPeerServicer):
         :return: Status message indicating the success of the operation
         """
         print(request.peer_address)
-        channel = grpc.insecure_channel(request.peer_address)
-        stub = napster_pb2_grpc.PeerStub(channel)
-        try:
-            print(self.downloads_folder, request.file_name)
-            with open(os.path.join(self.downloads_folder, request.file_name), "wb") as f:
-                print(f"Duplicating file '{request.file_name}'...")
-                for chunk in stub.GetFile(napster_pb2.FileRequest(file_name=request.file_name, peer_address=self.peer_address)):
-                    f.write(chunk.content)
-            self.files.append(request.file_name)
-            print(f"File {request.file_name} duplicated from peer {request.peer_address}")
-            return napster_pb2.Status(message=napster_pb2.StatusType.SUCCESS)
-        except grpc.RpcError as e:
-            print(f"Error duplicating file {request.file_name} from peer {request.peer_address}: {e.details()}")
-            return napster_pb2.Status(message=napster_pb2.StatusType.ERROR)
+        with self.lock:
+            channel = grpc.insecure_channel(request.peer_address)
+            stub = napster_pb2_grpc.PeerStub(channel)
+            try:
+                print(self.downloads_folder, request.file_name)
+                with open(os.path.join(self.downloads_folder, request.file_name), "wb") as f:
+                    print(f"Duplicating file '{request.file_name}'...")
+                    for chunk in stub.GetFile(napster_pb2.FileRequest(file_name=request.file_name, peer_address=self.peer_address)):
+                        f.write(chunk.content)
+                self.files.append(request.file_name)
+                print(f"File {request.file_name} duplicated from peer {request.peer_address}")
+                return napster_pb2.DummyPeerStatus(message=napster_pb2.StatusType.SUCCESS, file_count=len(self.files))
+            except grpc.RpcError as e:
+                print(f"Error duplicating file {request.file_name} from peer {request.peer_address}: {e.details()}")
+                return napster_pb2.DummyPeerStatus(message=napster_pb2.StatusType.ERROR, file_count=len(self.files))
         
     def DeleteFile(self, request, context):
         """
@@ -73,16 +74,16 @@ class DummyPeer(napster_pb2_grpc.DummyPeerServicer):
         :param request: Request object containing the file name
         :param context: Context object
         :return: Status message indicating the success of the operation
-        """
-        
-        try:
-            os.remove(os.path.join(self.downloads_folder, request.file_name))
-            self.files.remove(request.file_name)
-            print(f"File {request.file_name} deleted")
-            return napster_pb2.Status(message=napster_pb2.StatusType.SUCCESS)
-        except FileNotFoundError:
-            print(f"File {request.file_name} not found")
-            return napster_pb2.Status(message=napster_pb2.StatusType.ERROR)
+        """    
+        with self.lock:    
+            try:
+                os.remove(os.path.join(self.downloads_folder, request.file_name))
+                self.files.remove(request.file_name)
+                print(f"File {request.file_name} deleted")
+                return napster_pb2.DummyPeerStatus(message=napster_pb2.StatusType.SUCCESS, file_count=len(self.files))
+            except FileNotFoundError:
+                print(f"File {request.file_name} not found")
+                return napster_pb2.DummyPeerStatus(message=napster_pb2.StatusType.ERROR, file_count=len(self.files))
         
     # Start the dummy peer server
     def serve(self):

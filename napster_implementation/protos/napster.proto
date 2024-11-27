@@ -6,7 +6,8 @@ service NapsterServer {
   rpc UpdateFiles(FileUpdateRequest) returns (ServerResponse);
   rpc DeregisterPeer(PeerInfo) returns (ServerResponse);
   rpc UpdateBrokerList(BrokerList) returns (ServerResponse);
-  rpc SyncBroker(FileIndex) returns (ServerResponse);
+  rpc SyncBroker(SyncRequest) returns (ServerResponse);
+  rpc SyncDelete(FileRequest) returns (ServerResponse);
   rpc Ping(Empty) returns (Status);
   rpc RemovePeerFromFiles(RemovePeer) returns (ServerResponse);
 }
@@ -17,8 +18,8 @@ service Peer {
 }
 
 service DummyPeer {
-  rpc DeleteFile(FileRequest) returns (Status);
-  rpc DuplicatePeerFile(FileRequest) returns (Status);
+  rpc DeleteFile(FileRequest) returns (DummyPeerStatus);
+  rpc DuplicatePeerFile(FileRequest) returns (DummyPeerStatus);
   rpc GetFile(FileRequest) returns (stream FileDataChunk);
   rpc Ping(Empty) returns (Status);
 }
@@ -81,12 +82,18 @@ message HostPeers {
   map<string, PeerAddresses> peer_map = 1; // Map of peer IP:Port -> PeerAddresses
 }
 
-message FileIndex {
+message SyncRequest {
   map<string, HostPeers> file_index = 1; // Map of file name -> HostPeers
+  map<string, int64> dummy_peers_index = 2; // Map of dummy peer IP:Port -> number of files
 }
 
 message Status {
   StatusType message = 1; // Error or success message
+}
+
+message DummyPeerStatus {
+  StatusType message = 1; // Error or success message
+  int64 file_count = 2; // Number of files the dummy peer has
 }
 
 message Empty {

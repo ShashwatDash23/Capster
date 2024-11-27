@@ -4,6 +4,7 @@ import os, sys
 import subprocess
 from collections import defaultdict
 import random
+import threading
 sys.path.append(os.path.join(os.path.dirname(__file__), "../protos/"))
 from server_utils import *
 import napster_pb2, napster_pb2_grpc
@@ -19,13 +20,16 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         self.broker_list = [] # List of registered brokers
 
         print("The broker address is: ", self.address)
-
         # Start the dummy peer servers
         for _i in range(2):
             try:
                 add_new_dummy_peer(self.dummy_peer_size)
             except Exception as e:
                 print(f"Error starting dummy peer server: {e}")
+
+        self.hasChanged = False
+        self.syncing_thread = threading.Thread(target=self.syncChanges, daemon=True)
+        self.syncing_thread.start()
 
     def Ping(self, request, context):
         """
@@ -43,21 +47,23 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         :param context: Context object
         :return: ServerResponse object containing the success status and message
         """
-        # Check if the request address is already a key in any of the file_index dictionaries
-        print("We are at register peer")
-        for file in request.files:
-            if request.address in self.file_index[file]:
-                print(f"File '{file}' already exists in the server")
-                return napster_pb2.ServerResponse(success=False, message=f"File '{file}' already exists in the server")
+        for file_name in self.file_index:
+            if request.address in self.file_index[file_name]: # the entry exists, check if peer is in entry
+                if request.address not in self.file_index[file_name][request.address]: # this is for when recovering from a peer crash
+                    self.file_index[file_name][request.address] += [request.address]
+                else: # won't happen since we'd have deleted the peer from the entry, but just in case
+                    print("File already exists")
+                    return napster_pb2.ServerResponse(success=False, message="File already exists")
         
         # Files not present, so add them
         for file in request.files:
-            self.file_index[file][request.address] += [request.address]
-            print("Received file:", file, "from peer:", request.address)
-            duplicate_at_dummy_peer(self.dummy_peer_size, file, request.address, self.dummy_peer_capacity, self.file_index, self.min_free_dummies)
-            print("Dummy peer size: ", self.dummy_peer_size)
+            if request.address not in self.file_index[file]: # this is for when NOT recovering from a peer crash or when the file is new
+                self.file_index[file][request.address] += [request.address]
+                print("Received file:", file, "from peer:", request.address)
+                duplicate_at_dummy_peer(self.dummy_peer_size, file, request.address, self.dummy_peer_capacity, self.file_index, self.min_free_dummies)
+                print("Dummy peer size: ", self.dummy_peer_size)
         # pprint(self.file_index)
-        # self.broadcastChangesToBrokers()
+        self.broadcastChangesToBrokers()
         return napster_pb2.ServerResponse(success=True, message="Registered successfully")
     
     def UpdateBrokerList(self, request, context):
@@ -83,11 +89,9 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         :return: 
         """
         try:
-            print(request)
-            print(type(request.file_index))
             merged_index = defaultdict(lambda: defaultdict(list))
             new_file_index = proto_to_file_index(request)
-            pprint(new_file_index)
+            new_dummy_peer_size = proto_to_dummy_peer_size(request)
 
             all_files = set(self.file_index.keys()).union(set(new_file_index.keys()))
 
@@ -103,8 +107,17 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
                     merged_index[file][peer] = list(set(addresses1).union(set(addresses2)))
 
             self.file_index = merged_index
+
+            # Merge the dummy peer sizes
+            for peer in new_dummy_peer_size:
+                if peer in self.dummy_peer_size:
+                    self.dummy_peer_size[peer] = max(self.dummy_peer_size[peer], new_dummy_peer_size[peer])
+                else:
+                    self.dummy_peer_size[peer] = new_dummy_peer_size[peer]
+
             print("Synced changes with another broker")
-            pprint(self.file_index)
+            # pprint(self.file_index)
+            # pprint(self.dummy_peer_size)
             return napster_pb2.ServerResponse(success=True, message="Changes synced successfully")
         except Exception as e:
             print("Failed to sync changes with another broker:", e)
@@ -125,9 +138,46 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
                 file_index_proto = file_index_to_proto(self.file_index)
                 print(type(file_index_proto))
                 pprint(file_index_proto)
-                stub.SyncBroker(napster_pb2.FileIndex(file_index=file_index_proto))
+                stub.SyncBroker(napster_pb2.SyncRequest(file_index=file_index_proto, dummy_peers_index=self.dummy_peer_size))
             except Exception as e:
                 print(f"Error broadcasting changes to broker {broker_address}: {e}")
+
+    def broadcastDelete(self, file_name, peer_address):
+        """
+        Broadcast deletes to the list of brokers
+        :param file_name: Name of the file to delete
+        :param peer_address: Address of the peer to delete
+        :return: None
+        """
+        for broker_address in self.broker_list:
+            if broker_address == self.address:
+                continue
+            try:
+                channel = grpc.insecure_channel(broker_address)
+                stub = napster_pb2_grpc.NapsterServerStub(channel)
+                stub.SyncDelete(napster_pb2.FileRequest(file_name=file_name, peer_address=peer_address))
+            except Exception as e:
+                print(f"Error broadcasting delete to broker {broker_address}: {e}")
+    
+    def SyncDelete(self, request, context):
+        """
+        Delete a file to sync with another broker
+        :param request: Request object containing the file name
+        :param context: Context object
+        :return: ServerResponse object containing the success status and message
+        """
+        try:
+            if request.file_name in self.file_index and request.peer_address in self.file_index[request.file_name]:
+                del self.file_index[request.file_name][request.peer_address]
+                if len(self.file_index[request.file_name]) == 0:
+                    del self.file_index[request.file_name]
+                print(f"Deleted file {request.file_name} by {request.peer_address}")
+                print(f"File index after delete: {self.file_index}")
+                return napster_pb2.ServerResponse(success=True, message="File deleted successfully")
+            return napster_pb2.ServerResponse(success=False, message="File not found")
+        except Exception as e:
+            print(f"Failed to delete file {request.file_name} by {request.peer_address}:", e)
+            return napster_pb2.ServerResponse(success=False, message="Failed to delete file")
 
     def RemovePeerFromFiles(self, request, context):
         """
@@ -138,9 +188,9 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         """
         # Iterate through the file_index and if it appears in the list of addresses for any file, remove it
         try:
-            if request.remove_host:
-                remove_host(request.address, self.file_index, self.dummy_peer_size)
-            else:
+            if request.remove_host: # removes the peer and its files completely
+                remove_host(request.address, self.file_index, self.dummy_peer_size, remote_host=True)
+            else: # removes the peer from all the entries but doesn't delete the entries
                 for file in self.file_index:
                     for peer in self.file_index[file].keys():
                         if request.address in self.file_index[file][peer]:
@@ -182,27 +232,38 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         if not request.removed_files:
             # Check if any of the files to be added have already been added by the same peer before
             for file in request.added_files:
-                if request.address in self.file_index[file]:
+                if request.address in self.file_index[file] and request.address in self.file_index[file][request.address]:
                     print(f"File '{file}' already exists in the server")
                     return napster_pb2.ServerResponse(success=False, message=f"File '{file}' already exists in the server")
 
             for file in request.added_files:
                 self.file_index[file][request.address] += [request.address]
-                print("Received file:", file, "from peer:", request.address)
                 duplicate_at_dummy_peer(self.dummy_peer_size, file, request.address, self.dummy_peer_capacity, self.file_index, self.min_free_dummies)
+                print("Received file:", file, "from peer:", request.address)
                 print("Dummy peer size: ", self.dummy_peer_size)
+                self.hasChanged = True
             # self.broadcastChangesToBrokers()
             return napster_pb2.ServerResponse(success=True, message=f"Files: {request.added_files} have been added successfully.")
     
         # Check if any of the files to be removed are not present 
-        # TODO: I think right now, anyone can delete any file, we should restrict this to only the owner of the file
         for file in request.removed_files:
             if file not in self.file_index:
                 print(f"Could not remove file '{file}' because it isn't there")
                 return napster_pb2.ServerResponse(success=False, message=f"Could not remove file '{file}' because it isn't there")
         for file in request.removed_files:
-            remove_host(request.address, self.file_index, self.dummy_peer_size, file)
+            remove_host(request.address, self.file_index, self.dummy_peer_size, remote_host=False, file_name=file)
+            self.broadcastDelete(file, request.address)
         return napster_pb2.ServerResponse(success=True, message="Files updated successfully")
+    
+    def syncChanges(self):
+        """
+        Periodically sync changes with other brokers
+        """
+        while True:
+            if self.hasChanged:
+                self.broadcastChangesToBrokers()
+                self.hasChanged = False
+            time.sleep(10)
 
     def DeregisterPeer(self, request, context):
         """
@@ -211,7 +272,7 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         :param context: Context object
         :return: ServerResponse object containing the success status and message
         """
-        remove_host(request.address, self.file_index, self.dummy_peer_size)
+        remove_host(request.address, self.file_index, self.dummy_peer_size, remote_host=False)
         # self.broadcastChangesToBrokers()
         return napster_pb2.ServerResponse(success=True, message="Deregistered successfully")
 

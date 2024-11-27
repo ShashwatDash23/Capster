@@ -41,7 +41,12 @@ class NapsterServerStub(object):
                 )
         self.SyncBroker = channel.unary_unary(
                 '/NapsterServer/SyncBroker',
-                request_serializer=napster__pb2.FileIndex.SerializeToString,
+                request_serializer=napster__pb2.SyncRequest.SerializeToString,
+                response_deserializer=napster__pb2.ServerResponse.FromString,
+                )
+        self.SyncDelete = channel.unary_unary(
+                '/NapsterServer/SyncDelete',
+                request_serializer=napster__pb2.FileRequest.SerializeToString,
                 response_deserializer=napster__pb2.ServerResponse.FromString,
                 )
         self.Ping = channel.unary_unary(
@@ -95,6 +100,12 @@ class NapsterServerServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def SyncDelete(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def Ping(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -137,7 +148,12 @@ def add_NapsterServerServicer_to_server(servicer, server):
             ),
             'SyncBroker': grpc.unary_unary_rpc_method_handler(
                     servicer.SyncBroker,
-                    request_deserializer=napster__pb2.FileIndex.FromString,
+                    request_deserializer=napster__pb2.SyncRequest.FromString,
+                    response_serializer=napster__pb2.ServerResponse.SerializeToString,
+            ),
+            'SyncDelete': grpc.unary_unary_rpc_method_handler(
+                    servicer.SyncDelete,
+                    request_deserializer=napster__pb2.FileRequest.FromString,
                     response_serializer=napster__pb2.ServerResponse.SerializeToString,
             ),
             'Ping': grpc.unary_unary_rpc_method_handler(
@@ -257,7 +273,24 @@ class NapsterServer(object):
             timeout=None,
             metadata=None):
         return grpc.experimental.unary_unary(request, target, '/NapsterServer/SyncBroker',
-            napster__pb2.FileIndex.SerializeToString,
+            napster__pb2.SyncRequest.SerializeToString,
+            napster__pb2.ServerResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def SyncDelete(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/NapsterServer/SyncDelete',
+            napster__pb2.FileRequest.SerializeToString,
             napster__pb2.ServerResponse.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
@@ -403,12 +436,12 @@ class DummyPeerStub(object):
         self.DeleteFile = channel.unary_unary(
                 '/DummyPeer/DeleteFile',
                 request_serializer=napster__pb2.FileRequest.SerializeToString,
-                response_deserializer=napster__pb2.Status.FromString,
+                response_deserializer=napster__pb2.DummyPeerStatus.FromString,
                 )
         self.DuplicatePeerFile = channel.unary_unary(
                 '/DummyPeer/DuplicatePeerFile',
                 request_serializer=napster__pb2.FileRequest.SerializeToString,
-                response_deserializer=napster__pb2.Status.FromString,
+                response_deserializer=napster__pb2.DummyPeerStatus.FromString,
                 )
         self.GetFile = channel.unary_stream(
                 '/DummyPeer/GetFile',
@@ -455,12 +488,12 @@ def add_DummyPeerServicer_to_server(servicer, server):
             'DeleteFile': grpc.unary_unary_rpc_method_handler(
                     servicer.DeleteFile,
                     request_deserializer=napster__pb2.FileRequest.FromString,
-                    response_serializer=napster__pb2.Status.SerializeToString,
+                    response_serializer=napster__pb2.DummyPeerStatus.SerializeToString,
             ),
             'DuplicatePeerFile': grpc.unary_unary_rpc_method_handler(
                     servicer.DuplicatePeerFile,
                     request_deserializer=napster__pb2.FileRequest.FromString,
-                    response_serializer=napster__pb2.Status.SerializeToString,
+                    response_serializer=napster__pb2.DummyPeerStatus.SerializeToString,
             ),
             'GetFile': grpc.unary_stream_rpc_method_handler(
                     servicer.GetFile,
@@ -495,7 +528,7 @@ class DummyPeer(object):
             metadata=None):
         return grpc.experimental.unary_unary(request, target, '/DummyPeer/DeleteFile',
             napster__pb2.FileRequest.SerializeToString,
-            napster__pb2.Status.FromString,
+            napster__pb2.DummyPeerStatus.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
@@ -512,7 +545,7 @@ class DummyPeer(object):
             metadata=None):
         return grpc.experimental.unary_unary(request, target, '/DummyPeer/DuplicatePeerFile',
             napster__pb2.FileRequest.SerializeToString,
-            napster__pb2.Status.FromString,
+            napster__pb2.DummyPeerStatus.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 

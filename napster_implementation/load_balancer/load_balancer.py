@@ -13,6 +13,7 @@ class LoadBalancerServicer(napster_pb2_grpc.LoadBalancerServicer):
         self.current_index = 0  # Index to track round-robin assignment
         self.broker_failures = {}  # Dictionary to track broker failures
         self.failure_threshold = 3  # Number of failures before removing a broker
+        self.peer_removal_threshold = 20  # Number of failures before removing a peer
         self.heartbeat_thread_broker = threading.Thread(target=self.monitorBrokerHeartbeat, daemon=True)
         self.heartbeat_thread_broker.start()
         self.peer_failures = {}  # Dictionary to track peer failures
@@ -115,21 +116,36 @@ class LoadBalancerServicer(napster_pb2_grpc.LoadBalancerServicer):
                     if response.message != napster_pb2.StatusType.SUCCESS:
                         self.peer_failures[peer_address] += 1
                         print(f"Peer {peer_address} failed. Failures: {self.peer_failures[peer_address]}")
-                        if self.peer_failures[peer_address] >= self.failure_threshold:
+
+                        if self.peer_failures[peer_address] >= self.peer_removal_threshold:
                             self.peer_failures.pop(peer_address)
                             print(f"Peer {peer_address} removed.")
+                            self.removePeerFromBrokers(peer_address, remove_host=True)
+                            continue
+
+                        if self.peer_failures[peer_address] == self.failure_threshold:
+                            # self.peer_failures.pop(peer_address)
+                            # print(f"Peer {peer_address} removed.")
+                            print(f"Removing peer {peer_address} from all brokers.")
                             self.removePeerFromBrokers(peer_address)
+
                     if response.message == napster_pb2.StatusType.SUCCESS:
                         print(f"Peer {peer_address} is healthy.")
                         self.peer_failures[peer_address] = 0
                 except Exception as e:
                     self.peer_failures[peer_address] += 1
                     print(f"Peer {peer_address} failed. Failures: {self.peer_failures[peer_address]}")
-                    if self.peer_failures[peer_address] >= self.failure_threshold:
+                    if self.peer_failures[peer_address] >= self.peer_removal_threshold:
                         self.peer_failures.pop(peer_address)
                         print(f"Peer {peer_address} removed.")
+                        self.removePeerFromBrokers(peer_address, remove_host=True)
+                        continue
+
+                    if self.peer_failures[peer_address] == self.failure_threshold:
+                        # self.peer_failures.pop(peer_address)
+                        # print(f"Peer {peer_address} removed.")
+                        print(f"Removing peer {peer_address} from all brokers.")
                         self.removePeerFromBrokers(peer_address)
-                    # print(f"Error: {e}")
             time.sleep(2)
 
 

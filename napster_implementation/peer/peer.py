@@ -13,6 +13,9 @@ class Peer(napster_pb2_grpc.PeerServicer):
         self.file_path_mapping = file_path_mapping
         self.downloads_folder = f"downloads_{peer_address}"
         self.load_balancer_address = "localhost:50052" # TODO: change
+        self.broker_address = None
+        self.broker_channel = None
+        self.broker_stub = None
 
     def Ping(self, request, context):
         """
@@ -32,6 +35,7 @@ class Peer(napster_pb2_grpc.PeerServicer):
         stub = napster_pb2_grpc.LoadBalancerStub(channel)
         response = stub.GetBrokerForRequest(napster_pb2.PeerInfo(address=self.peer_address))
         if response.status == napster_pb2.StatusType.SUCCESS:
+            self.broker_address = response.address
             return response.address
         else: # TODO: possibly add a default broker address
             raise Exception("Failed to fetch broker address from load balancer")
@@ -45,14 +49,17 @@ class Peer(napster_pb2_grpc.PeerServicer):
         :return: FileDataChunk object containing the file content
         """
         # print("hi: ", request.peer_address)
-        if request.file_name in self.file_path_mapping:
-            print("Sending file:", request.file_name, "to peer:", request.peer_address)
-            with open(self.file_path_mapping[request.file_name], "rb") as f:
-                while chunk := f.read(1024):
-                    yield napster_pb2.FileDataChunk(content=chunk)
-            return
-        else:
-            context.abort(grpc.StatusCode.NOT_FOUND, "File not found")
+        try:
+            if request.file_name in self.file_path_mapping:
+                print("Sending file:", request.file_name, "to peer:", request.peer_address)
+                with open(self.file_path_mapping[request.file_name], "rb") as f:
+                    while chunk := f.read(1024):
+                        yield napster_pb2.FileDataChunk(content=chunk)
+                return
+            else:
+                context.abort(grpc.StatusCode.NOT_FOUND, "File not found")
+        except Exception as e:
+            context.abort(grpc.StatusCode.INTERNAL, f"Failed to send file: {e}")
 
     # Methods for interacting with the central server
     def register_with_server(self):
@@ -61,13 +68,10 @@ class Peer(napster_pb2_grpc.PeerServicer):
         :return: None
         """
         try:
-            broker_address = self.get_broker_address()
-            # print(broker_address)
-            # broker_address = "192.168.2.223:50051"
-            channel = grpc.insecure_channel(broker_address)
-            print("Channel created: ", channel)
-            stub = napster_pb2_grpc.NapsterServerStub(channel)
-            response = stub.RegisterPeer(
+            self.get_broker_address()
+            self.broker_channel = grpc.insecure_channel(self.broker_address)
+            self.broker_stub = napster_pb2_grpc.NapsterServerStub(self.broker_channel)
+            response = self.broker_stub.RegisterPeer(
                 napster_pb2.PeerInfo(address=self.peer_address, files=list(self.file_path_mapping.keys()))
             )
             if response.success:
@@ -87,26 +91,38 @@ class Peer(napster_pb2_grpc.PeerServicer):
         :return: None
         """
         # TODO: Check if the files are actually present in the directory
-        broker_address = self.get_broker_address()
-        channel = grpc.insecure_channel(broker_address)
-        stub = napster_pb2_grpc.NapsterServerStub(channel)
-        response = stub.UpdateFiles(
-            napster_pb2.FileUpdateRequest(
-                address=self.peer_address, added_files=added_files, removed_files=removed_files
+        try:
+            response = self.broker_stub.UpdateFiles(
+                napster_pb2.FileUpdateRequest(
+                    address=self.peer_address, added_files=added_files, removed_files=removed_files
+                )
             )
-        )
-        print(f"Server response: {response.message}")
+            print(f"Server response: {response.message}")
+        except:
+            self.broker_address = self.get_broker_address()
+            self.broker_channel = grpc.insecure_channel(self.broker_address)
+            self.broker_stub = napster_pb2_grpc.NapsterServerStub(self.broker_channel)
+            response = self.broker_stub.UpdateFiles(
+                napster_pb2.FileUpdateRequest(
+                    address=self.peer_address, added_files=added_files, removed_files=removed_files
+                )
+            )
+            print(f"Server response: {response.message}")
 
     def deregister_from_server(self):
         """
         Deregister the peer from the central server
         :return: None
         """
-        broker_address = self.get_broker_address()
-        channel = grpc.insecure_channel(broker_address)
-        stub = napster_pb2_grpc.NapsterServerStub(channel)
-        response = stub.DeregisterPeer(napster_pb2.PeerInfo(address=self.peer_address, files=[]))
-        print(f"Server response: {response.message}")
+        try:
+            response = self.broker_stub.DeregisterPeer(napster_pb2.PeerInfo(address=self.peer_address, files=[]))
+            print(f"Server response: {response.message}")
+        except:
+            self.broker_address = self.get_broker_address()
+            self.broker_channel = grpc.insecure_channel(self.broker_address)
+            self.broker_stub = napster_pb2_grpc.NapsterServerStub(self.broker_channel)
+            response = self.broker_stub.DeregisterPeer(napster_pb2.PeerInfo(address=self.peer_address, files=[]))
+            print(f"Server response: {response.message}")
 
     # Methods for interacting with other peers
     # TODO: change function name probably since its get file owners
@@ -116,16 +132,20 @@ class Peer(napster_pb2_grpc.PeerServicer):
         :param file_name: The name of the file to request
         :return: None
         """
-        broker_address = self.get_broker_address()
-        channel = grpc.insecure_channel(broker_address)
-        stub = napster_pb2_grpc.NapsterServerStub(channel)
-        file_response = stub.GetFileOwner(napster_pb2.FileRequest(file_name=file_name, peer_address=self.peer_address))
-        if file_response.peer_addresses:
-            print(f"File '{file_name}' found at {file_response.peer_addresses}")
-            idx = 0 # TODO: take this as input from user
-            self.download_file(file_response.peer_addresses[idx], file_name, file_response.is_dummy[idx])
-        else:
-            print(f"File '{file_name}' not found on the network")
+        try:
+            file_response = self.broker_stub.GetFileOwner(napster_pb2.FileRequest(file_name=file_name, peer_address=self.peer_address))
+        except:
+            self.broker_address = self.get_broker_address()
+            self.broker_channel = grpc.insecure_channel(self.broker_address)
+            self.broker_stub = napster_pb2_grpc.NapsterServerStub(self.broker_channel)
+            file_response = self.broker_stub.GetFileOwner(napster_pb2.FileRequest(file_name=file_name, peer_address=self.peer_address))
+        finally:
+            if file_response.peer_addresses:
+                print(f"File '{file_name}' found at {file_response.peer_addresses}")
+                idx = 0
+                self.download_file(file_response.peer_addresses[idx], file_name, file_response.is_dummy[idx])   
+            else:
+                print(f"File '{file_name}' not found on the network")
 
     def download_file(self, peer_address, file_name, is_dummy):
         """
@@ -148,7 +168,7 @@ class Peer(napster_pb2_grpc.PeerServicer):
                     f.write(chunk.content)
             print(f"File '{file_name}' downloaded successfully")
         except grpc.RpcError as e:
-            print(f"Failed to download file: {e.details()}")
+            print(f"Failed to download file: Peer {peer_address} is unreachable. Please try again in a few seconds.")
 
     # Start the peer server
     def serve(self):
