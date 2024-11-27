@@ -34,6 +34,26 @@ class NapsterServerStub(object):
                 request_serializer=napster__pb2.PeerInfo.SerializeToString,
                 response_deserializer=napster__pb2.ServerResponse.FromString,
                 )
+        self.UpdateBrokerList = channel.unary_unary(
+                '/NapsterServer/UpdateBrokerList',
+                request_serializer=napster__pb2.BrokerList.SerializeToString,
+                response_deserializer=napster__pb2.ServerResponse.FromString,
+                )
+        self.SyncBroker = channel.unary_unary(
+                '/NapsterServer/SyncBroker',
+                request_serializer=napster__pb2.FileIndex.SerializeToString,
+                response_deserializer=napster__pb2.ServerResponse.FromString,
+                )
+        self.Ping = channel.unary_unary(
+                '/NapsterServer/Ping',
+                request_serializer=napster__pb2.Empty.SerializeToString,
+                response_deserializer=napster__pb2.Status.FromString,
+                )
+        self.RemovePeerFromFiles = channel.unary_unary(
+                '/NapsterServer/RemovePeerFromFiles',
+                request_serializer=napster__pb2.RemovePeer.SerializeToString,
+                response_deserializer=napster__pb2.ServerResponse.FromString,
+                )
 
 
 class NapsterServerServicer(object):
@@ -63,6 +83,30 @@ class NapsterServerServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def UpdateBrokerList(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SyncBroker(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Ping(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def RemovePeerFromFiles(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_NapsterServerServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -84,6 +128,26 @@ def add_NapsterServerServicer_to_server(servicer, server):
             'DeregisterPeer': grpc.unary_unary_rpc_method_handler(
                     servicer.DeregisterPeer,
                     request_deserializer=napster__pb2.PeerInfo.FromString,
+                    response_serializer=napster__pb2.ServerResponse.SerializeToString,
+            ),
+            'UpdateBrokerList': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpdateBrokerList,
+                    request_deserializer=napster__pb2.BrokerList.FromString,
+                    response_serializer=napster__pb2.ServerResponse.SerializeToString,
+            ),
+            'SyncBroker': grpc.unary_unary_rpc_method_handler(
+                    servicer.SyncBroker,
+                    request_deserializer=napster__pb2.FileIndex.FromString,
+                    response_serializer=napster__pb2.ServerResponse.SerializeToString,
+            ),
+            'Ping': grpc.unary_unary_rpc_method_handler(
+                    servicer.Ping,
+                    request_deserializer=napster__pb2.Empty.FromString,
+                    response_serializer=napster__pb2.Status.SerializeToString,
+            ),
+            'RemovePeerFromFiles': grpc.unary_unary_rpc_method_handler(
+                    servicer.RemovePeerFromFiles,
+                    request_deserializer=napster__pb2.RemovePeer.FromString,
                     response_serializer=napster__pb2.ServerResponse.SerializeToString,
             ),
     }
@@ -164,6 +228,74 @@ class NapsterServer(object):
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
+    @staticmethod
+    def UpdateBrokerList(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/NapsterServer/UpdateBrokerList',
+            napster__pb2.BrokerList.SerializeToString,
+            napster__pb2.ServerResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def SyncBroker(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/NapsterServer/SyncBroker',
+            napster__pb2.FileIndex.SerializeToString,
+            napster__pb2.ServerResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def Ping(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/NapsterServer/Ping',
+            napster__pb2.Empty.SerializeToString,
+            napster__pb2.Status.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def RemovePeerFromFiles(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/NapsterServer/RemovePeerFromFiles',
+            napster__pb2.RemovePeer.SerializeToString,
+            napster__pb2.ServerResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
 
 class PeerStub(object):
     """Missing associated documentation comment in .proto file."""
@@ -179,12 +311,23 @@ class PeerStub(object):
                 request_serializer=napster__pb2.FileRequest.SerializeToString,
                 response_deserializer=napster__pb2.FileDataChunk.FromString,
                 )
+        self.Ping = channel.unary_unary(
+                '/Peer/Ping',
+                request_serializer=napster__pb2.Empty.SerializeToString,
+                response_deserializer=napster__pb2.Status.FromString,
+                )
 
 
 class PeerServicer(object):
     """Missing associated documentation comment in .proto file."""
 
     def GetFile(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Ping(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -197,6 +340,11 @@ def add_PeerServicer_to_server(servicer, server):
                     servicer.GetFile,
                     request_deserializer=napster__pb2.FileRequest.FromString,
                     response_serializer=napster__pb2.FileDataChunk.SerializeToString,
+            ),
+            'Ping': grpc.unary_unary_rpc_method_handler(
+                    servicer.Ping,
+                    request_deserializer=napster__pb2.Empty.FromString,
+                    response_serializer=napster__pb2.Status.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -222,6 +370,23 @@ class Peer(object):
         return grpc.experimental.unary_stream(request, target, '/Peer/GetFile',
             napster__pb2.FileRequest.SerializeToString,
             napster__pb2.FileDataChunk.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def Ping(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/Peer/Ping',
+            napster__pb2.Empty.SerializeToString,
+            napster__pb2.Status.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
@@ -402,7 +567,7 @@ class LoadBalancerStub(object):
                 )
         self.GetBrokerForRequest = channel.unary_unary(
                 '/LoadBalancer/GetBrokerForRequest',
-                request_serializer=napster__pb2.Empty.SerializeToString,
+                request_serializer=napster__pb2.PeerInfo.SerializeToString,
                 response_deserializer=napster__pb2.BrokerInfo.FromString,
                 )
 
@@ -432,7 +597,7 @@ def add_LoadBalancerServicer_to_server(servicer, server):
             ),
             'GetBrokerForRequest': grpc.unary_unary_rpc_method_handler(
                     servicer.GetBrokerForRequest,
-                    request_deserializer=napster__pb2.Empty.FromString,
+                    request_deserializer=napster__pb2.PeerInfo.FromString,
                     response_serializer=napster__pb2.BrokerInfo.SerializeToString,
             ),
     }
@@ -474,7 +639,7 @@ class LoadBalancer(object):
             timeout=None,
             metadata=None):
         return grpc.experimental.unary_unary(request, target, '/LoadBalancer/GetBrokerForRequest',
-            napster__pb2.Empty.SerializeToString,
+            napster__pb2.PeerInfo.SerializeToString,
             napster__pb2.BrokerInfo.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)

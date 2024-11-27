@@ -5,10 +5,15 @@ service NapsterServer {
   rpc GetFileOwner(FileRequest) returns (FileResponse);
   rpc UpdateFiles(FileUpdateRequest) returns (ServerResponse);
   rpc DeregisterPeer(PeerInfo) returns (ServerResponse);
+  rpc UpdateBrokerList(BrokerList) returns (ServerResponse);
+  rpc SyncBroker(FileIndex) returns (ServerResponse);
+  rpc Ping(Empty) returns (Status);
+  rpc RemovePeerFromFiles(RemovePeer) returns (ServerResponse);
 }
 
 service Peer {
   rpc GetFile(FileRequest) returns (stream FileDataChunk);
+  rpc Ping(Empty) returns (Status);
 }
 
 service DummyPeer {
@@ -20,7 +25,7 @@ service DummyPeer {
 
 service LoadBalancer {
   rpc RegisterBroker(BrokerInfo) returns (ServerResponse);
-  rpc GetBrokerForRequest(Empty) returns (BrokerInfo);
+  rpc GetBrokerForRequest(PeerInfo) returns (BrokerInfo);
 }
 
 message PeerInfo {
@@ -28,9 +33,18 @@ message PeerInfo {
   repeated string files = 2; // List of file names
 }
 
+message RemovePeer {
+  string address = 1; // IP:Port of the peer
+  bool remove_host = 2; // Whether to remove the peer from the host list
+}
+
 message BrokerInfo {
   string address = 1; // IP:Port of the broker
   StatusType status = 2; // Error or success message
+}
+
+message BrokerList {
+  repeated string addresses = 1; // List of broker addresses
 }
 
 message FileRequest {
@@ -57,6 +71,18 @@ message FileUpdateRequest {
 
 message FileDataChunk {
   bytes content = 1; // The actual file data
+}
+
+message PeerAddresses {
+  repeated string addresses = 1; // List of peer addresses
+}
+
+message HostPeers {
+  map<string, PeerAddresses> peer_map = 1; // Map of peer IP:Port -> PeerAddresses
+}
+
+message FileIndex {
+  map<string, HostPeers> file_index = 1; // Map of file name -> HostPeers
 }
 
 message Status {

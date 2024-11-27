@@ -14,6 +14,15 @@ class Peer(napster_pb2_grpc.PeerServicer):
         self.downloads_folder = f"downloads_{peer_address}"
         self.load_balancer_address = "localhost:50052" # TODO: change
 
+    def Ping(self, request, context):
+        """
+        Dummy ping function to check if the server is up
+        :param request: Request object
+        :param context: Context object
+        :return: Status message indicating the success of the operation
+        """
+        return napster_pb2.Status(message=napster_pb2.StatusType.SUCCESS)
+
     def get_broker_address(self):
         """
         Fetch the broker address from the load balancer using round-robin.
@@ -21,7 +30,7 @@ class Peer(napster_pb2_grpc.PeerServicer):
         """
         channel = grpc.insecure_channel(self.load_balancer_address)
         stub = napster_pb2_grpc.LoadBalancerStub(channel)
-        response = stub.GetBrokerForRequest(napster_pb2.Empty())
+        response = stub.GetBrokerForRequest(napster_pb2.PeerInfo(address=self.peer_address))
         if response.status == napster_pb2.StatusType.SUCCESS:
             return response.address
         else: # TODO: possibly add a default broker address
@@ -51,19 +60,23 @@ class Peer(napster_pb2_grpc.PeerServicer):
         Register the peer with the central server
         :return: None
         """
-        broker_address = self.get_broker_address()
-        # print(broker_address)
-        # broker_address = "192.168.2.223:50051"
-        channel = grpc.insecure_channel(broker_address)
-        print("Channel created: ", channel)
-        stub = napster_pb2_grpc.NapsterServerStub(channel)
-        response = stub.RegisterPeer(
-            napster_pb2.PeerInfo(address=self.peer_address, files=list(self.file_path_mapping.keys()))
-        )
-        if response.success:
-            print("Registered successfully")
-        else:
-            print(f"Failed to register: {response.message}")
+        try:
+            broker_address = self.get_broker_address()
+            # print(broker_address)
+            # broker_address = "192.168.2.223:50051"
+            channel = grpc.insecure_channel(broker_address)
+            print("Channel created: ", channel)
+            stub = napster_pb2_grpc.NapsterServerStub(channel)
+            response = stub.RegisterPeer(
+                napster_pb2.PeerInfo(address=self.peer_address, files=list(self.file_path_mapping.keys()))
+            )
+            if response.success:
+                print("Registered successfully")
+            else:
+                print(f"Failed to register: {response.message}")
+                self.file_path_mapping = {}
+        except Exception as e:
+            print(f"Failed to register with server: {e}")
             self.file_path_mapping = {}
 
     def update_files(self, added_files, removed_files):

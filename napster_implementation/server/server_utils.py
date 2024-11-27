@@ -5,7 +5,9 @@ import subprocess
 import napster_pb2, napster_pb2_grpc
 import numpy as np
 from itertools import chain
+from collections import defaultdict
 import time
+
 
 def get_local_ip():
     """
@@ -176,3 +178,59 @@ def duplicate_at_dummy_peer(dummy_peer_size, file_name, request_address, dummy_p
     dummy_peer_address = ranked_dummy_peers[0]
     send_removal_request(dummy_peer_size, dummy_peer_address, file_name, file_index)
     send_duplication_request(dummy_peer_size, file_name, request_address, dummy_peer_capacity, file_index, dummy_peer_address, min_free_dummies)
+
+# def proto_to_file_index(proto_dict):
+#     """
+#     Converts a Protobuf file_index to a standard file_index format.
+#     :param proto_dict: The Protobuf file_index format.
+#     :return: The standard file_index format.
+#     """
+#     print("We are here!!")
+#     file_index = defaultdict(lambda: defaultdict(list))
+
+#     for file_entry in proto_dict.file_index.items():
+#         file_name, host_peers = file_entry
+
+#         for peer_ip, peer_addresses in host_peers.peer_map.items():
+#             addresses = peer_addresses.addresses
+#             file_index[file_name][peer_ip].extend(addresses)
+
+#     return file_index
+    
+def proto_to_file_index(file_index_proto):
+    """
+    Converts a Protobuf FileIndex message to a defaultdict(lambda: defaultdict(list)).
+    :param file_index_proto: The Protobuf FileIndex message.
+    :return: A Python defaultdict(lambda: defaultdict(list)) representation of the file index.
+    """
+    file_index = defaultdict(lambda: defaultdict(list))
+
+    # Access the `file_index` map directly
+    for file_name, host_peers in file_index_proto.file_index.items():
+        for peer_ip, peer_addresses in host_peers.peer_map.items():
+            file_index[file_name][peer_ip].extend(peer_addresses.addresses)
+
+    return file_index
+
+def file_index_to_proto(file_index):
+    """
+    Converts a standard file_index format to a Protobuf map<string, HostPeers>.
+    :param file_index: The standard file_index format.
+    :return: A Protobuf map<string, HostPeers>.
+    """
+    proto_file_index_map = {}
+
+    for file_name, host_peers in file_index.items():
+        host_peers_proto = napster_pb2.HostPeers()
+
+        for peer_ip, addresses in host_peers.items():
+            peer_addresses_proto = napster_pb2.PeerAddresses()
+            peer_addresses_proto.addresses.extend(addresses)
+
+            # Add the PeerAddresses object to the peer_map
+            host_peers_proto.peer_map[peer_ip].CopyFrom(peer_addresses_proto)
+
+        # Add the HostPeers object directly to the map
+        proto_file_index_map[file_name] = host_peers_proto
+
+    return proto_file_index_map

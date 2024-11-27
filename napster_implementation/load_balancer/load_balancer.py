@@ -1,6 +1,8 @@
 import grpc
 from concurrent import futures
 import sys, os
+import time
+import threading
 sys.path.append(os.path.join(os.path.dirname(__file__), "../protos/"))
 import napster_pb2
 import napster_pb2_grpc
@@ -9,6 +11,13 @@ class LoadBalancerServicer(napster_pb2_grpc.LoadBalancerServicer):
     def __init__(self):
         self.brokers = []  # List of registered brokers
         self.current_index = 0  # Index to track round-robin assignment
+        self.broker_failures = {}  # Dictionary to track broker failures
+        self.failure_threshold = 3  # Number of failures before removing a broker
+        self.heartbeat_thread_broker = threading.Thread(target=self.monitorBrokerHeartbeat, daemon=True)
+        self.heartbeat_thread_broker.start()
+        self.peer_failures = {}  # Dictionary to track peer failures
+        self.heartbeat_thread_peer = threading.Thread(target=self.monitorPeerHeartbeat, daemon=True)
+        self.heartbeat_thread_peer.start()
 
     def RegisterBroker(self, request, context):
         """
@@ -16,7 +25,9 @@ class LoadBalancerServicer(napster_pb2_grpc.LoadBalancerServicer):
         """
         if request.address not in self.brokers:
             self.brokers.append(request.address)
+            self.broker_failures[request.address] = 0
             print(f"Broker {request.address} registered.")
+            self.broadcastBrokerList()
             return napster_pb2.ServerResponse(success=True, message="Broker registered successfully.")
         else:
             return napster_pb2.ServerResponse(success=False, message="Broker already registered.")
@@ -32,7 +43,95 @@ class LoadBalancerServicer(napster_pb2_grpc.LoadBalancerServicer):
         broker = self.brokers[self.current_index]
         self.current_index = (self.current_index + 1) % len(self.brokers)
         print(f"Assigned broker {broker}")
+        if request.address not in self.peer_failures:
+            self.peer_failures[request.address] = 0
         return napster_pb2.BrokerInfo(address=broker, status=napster_pb2.StatusType.SUCCESS)
+    
+    def broadcastBrokerList(self):
+        """
+        Broadcast the list of brokers to all registered brokers.
+        """
+        for broker_address in self.brokers:
+            channel = grpc.insecure_channel(broker_address)
+            stub = napster_pb2_grpc.NapsterServerStub(channel)
+            stub.UpdateBrokerList(napster_pb2.BrokerList(addresses=self.brokers))
+        print("Broker list broadcasted to all brokers.")
+
+    def removePeerFromBrokers(self, peer_address, remove_host=False):
+        """
+        Remove the peer ips from file_index from all brokers.
+        """
+        for broker_address in self.brokers:
+            try:
+                channel = grpc.insecure_channel(broker_address)
+                stub = napster_pb2_grpc.NapsterServerStub(channel)
+                stub.RemovePeerFromFiles(napster_pb2.RemovePeer(address=peer_address, remove_host=remove_host))
+            except Exception as e:
+                print(f"Error removing peer {peer_address} from broker {broker_address}: {e}")
+        # print(f"Peer {peer_address} removed from all brokers.")
+
+    def monitorBrokerHeartbeat(self):
+        """
+        Periodically check the health of the brokers.
+        """
+        while True:
+            for broker_address in self.brokers:
+                channel = grpc.insecure_channel(broker_address)
+                stub = napster_pb2_grpc.NapsterServerStub(channel)
+                try:
+                    response = stub.Ping(napster_pb2.Empty())
+                    if response.message != napster_pb2.StatusType.SUCCESS:
+                        self.broker_failures[broker_address] += 1
+                        print(f"Broker {broker_address} failed. Failures: {self.broker_failures[broker_address]}")
+                        if self.broker_failures[broker_address] >= self.failure_threshold:
+                            self.brokers.remove(broker_address)
+                            print(f"Broker {broker_address} removed.")
+                            self.broadcastBrokerList()
+                    if response.message == napster_pb2.StatusType.SUCCESS:
+                        print(f"Broker {broker_address} is healthy.")
+                        self.broker_failures[broker_address] = 0
+                except Exception as e:
+                    self.broker_failures[broker_address] += 1
+                    print(f"Broker {broker_address} failed. Failures: {self.broker_failures[broker_address]}")
+                    # print(f"Error: {e}")
+                    if self.broker_failures[broker_address] >= self.failure_threshold:
+                        self.brokers.remove(broker_address)
+                        print(f"Broker {broker_address} removed.")
+                        self.broadcastBrokerList()
+            time.sleep(2)
+
+    def monitorPeerHeartbeat(self):
+        """
+        Periodically check the health of the peers.
+        """
+        while True:
+            addresses = list(self.peer_failures.keys())
+            for peer_address in addresses:
+                # print(f"Checking peer {peer_address}")
+                channel = grpc.insecure_channel(peer_address)
+                stub = napster_pb2_grpc.PeerStub(channel)
+                try:
+                    response = stub.Ping(napster_pb2.Empty())
+                    if response.message != napster_pb2.StatusType.SUCCESS:
+                        self.peer_failures[peer_address] += 1
+                        print(f"Peer {peer_address} failed. Failures: {self.peer_failures[peer_address]}")
+                        if self.peer_failures[peer_address] >= self.failure_threshold:
+                            self.peer_failures.pop(peer_address)
+                            print(f"Peer {peer_address} removed.")
+                            self.removePeerFromBrokers(peer_address)
+                    if response.message == napster_pb2.StatusType.SUCCESS:
+                        print(f"Peer {peer_address} is healthy.")
+                        self.peer_failures[peer_address] = 0
+                except Exception as e:
+                    self.peer_failures[peer_address] += 1
+                    print(f"Peer {peer_address} failed. Failures: {self.peer_failures[peer_address]}")
+                    if self.peer_failures[peer_address] >= self.failure_threshold:
+                        self.peer_failures.pop(peer_address)
+                        print(f"Peer {peer_address} removed.")
+                        self.removePeerFromBrokers(peer_address)
+                    # print(f"Error: {e}")
+            time.sleep(2)
+
 
 
 def serve():

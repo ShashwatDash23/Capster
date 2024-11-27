@@ -7,6 +7,7 @@ import random
 sys.path.append(os.path.join(os.path.dirname(__file__), "../protos/"))
 from server_utils import *
 import napster_pb2, napster_pb2_grpc
+from pprint import pprint
 
 class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
     def __init__(self, address="localhost:50051"):
@@ -15,6 +16,7 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         self.address = address
         self.dummy_peer_capacity = 2
         self.min_free_dummies = 1
+        self.broker_list = [] # List of registered brokers
 
         print("The broker address is: ", self.address)
 
@@ -24,6 +26,15 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
                 add_new_dummy_peer(self.dummy_peer_size)
             except Exception as e:
                 print(f"Error starting dummy peer server: {e}")
+
+    def Ping(self, request, context):
+        """
+        Dummy ping function to check if the server is up
+        :param request: Request object
+        :param context: Context object
+        :return: Status message indicating the success of the operation
+        """
+        return napster_pb2.Status(message=napster_pb2.StatusType.SUCCESS)
 
     def RegisterPeer(self, request, context):
         """
@@ -45,7 +56,100 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
             print("Received file:", file, "from peer:", request.address)
             duplicate_at_dummy_peer(self.dummy_peer_size, file, request.address, self.dummy_peer_capacity, self.file_index, self.min_free_dummies)
             print("Dummy peer size: ", self.dummy_peer_size)
+        # pprint(self.file_index)
+        # self.broadcastChangesToBrokers()
         return napster_pb2.ServerResponse(success=True, message="Registered successfully")
+    
+    def UpdateBrokerList(self, request, context):
+        """
+        Update the list of brokers
+        :param request: Request object containing the broker addresses
+        :param context: Context object
+        :return: ServerResponse object containing the success status and message
+        """
+        try:
+            self.broker_list = request.addresses
+            print("Updated broker list:", self.broker_list)
+            return napster_pb2.ServerResponse(success=True, message="Broker list updated successfully")
+        except Exception as e:
+            print("Failed to update broker list:", e)
+            return napster_pb2.ServerResponse(success=False, message="Failed to update broker list")
+        
+    def SyncBroker(self, request, context):
+        """
+        Sync changes received from another broker
+        :param request: Request object containing the file index of the other broker
+        :param context: Context object
+        :return: 
+        """
+        try:
+            print(request)
+            print(type(request.file_index))
+            merged_index = defaultdict(lambda: defaultdict(list))
+            new_file_index = proto_to_file_index(request)
+            pprint(new_file_index)
+
+            all_files = set(self.file_index.keys()).union(set(new_file_index.keys()))
+
+            for file in all_files:
+                # Get the peer addresses for the file from both brokers
+                peers1 = self.file_index.get(file, {})
+                peers2 = new_file_index.get(file, {})
+                all_peers = set(peers1.keys()).union(set(peers2.keys()))
+                                                    
+                for peer in all_peers:
+                    addresses1 = set(peers1.get(peer, []))
+                    addresses2 = peers2.get(peer, [])
+                    merged_index[file][peer] = list(set(addresses1).union(set(addresses2)))
+
+            self.file_index = merged_index
+            print("Synced changes with another broker")
+            pprint(self.file_index)
+            return napster_pb2.ServerResponse(success=True, message="Changes synced successfully")
+        except Exception as e:
+            print("Failed to sync changes with another broker:", e)
+            return napster_pb2.ServerResponse(success=False, message="Failed to sync changes with another broker")
+
+        
+    def broadcastChangesToBrokers(self):
+        """
+        Broadcast changes to the list of brokers
+        :return: None
+        """
+        for broker_address in self.broker_list:
+            if broker_address == self.address:
+                continue
+            try:
+                channel = grpc.insecure_channel(broker_address)
+                stub = napster_pb2_grpc.NapsterServerStub(channel)
+                file_index_proto = file_index_to_proto(self.file_index)
+                print(type(file_index_proto))
+                pprint(file_index_proto)
+                stub.SyncBroker(napster_pb2.FileIndex(file_index=file_index_proto))
+            except Exception as e:
+                print(f"Error broadcasting changes to broker {broker_address}: {e}")
+
+    def RemovePeerFromFiles(self, request, context):
+        """
+        Remove the peer from the file index
+        :param request: Request object containing the peer address
+        :param context: Context object
+        :return: ServerResponse object containing the success status and message
+        """
+        # Iterate through the file_index and if it appears in the list of addresses for any file, remove it
+        try:
+            if request.remove_host:
+                remove_host(request.address, self.file_index, self.dummy_peer_size)
+            else:
+                for file in self.file_index:
+                    for peer in self.file_index[file].keys():
+                        if request.address in self.file_index[file][peer]:
+                            self.file_index[file][peer].remove(request.address)
+                            print(f"Removed peer {request.address} from file {file}")
+            return napster_pb2.ServerResponse(success=True, message="Peer removed successfully")
+        except Exception as e:
+            print(f"Failed to remove peer {request.address} from files:", e)
+            return napster_pb2.ServerResponse(success=False, message="Failed to remove peer from files")
 
     def GetFileOwner(self, request, context):
         """
@@ -87,9 +191,11 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
                 print("Received file:", file, "from peer:", request.address)
                 duplicate_at_dummy_peer(self.dummy_peer_size, file, request.address, self.dummy_peer_capacity, self.file_index, self.min_free_dummies)
                 print("Dummy peer size: ", self.dummy_peer_size)
+            # self.broadcastChangesToBrokers()
             return napster_pb2.ServerResponse(success=True, message=f"Files: {request.added_files} have been added successfully.")
     
         # Check if any of the files to be removed are not present 
+        # TODO: I think right now, anyone can delete any file, we should restrict this to only the owner of the file
         for file in request.removed_files:
             if file not in self.file_index:
                 print(f"Could not remove file '{file}' because it isn't there")
@@ -106,6 +212,7 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         :return: ServerResponse object containing the success status and message
         """
         remove_host(request.address, self.file_index, self.dummy_peer_size)
+        # self.broadcastChangesToBrokers()
         return napster_pb2.ServerResponse(success=True, message="Deregistered successfully")
 
 
@@ -115,6 +222,7 @@ def serve(broker_address):
     server.add_insecure_port(broker_address)
     print(f"Napster server is running on {broker_address}")
     server.start()
+    register_with_load_balancer(broker_address)
     server.wait_for_termination()
 
 def register_with_load_balancer(broker_address):
@@ -125,11 +233,10 @@ def register_with_load_balancer(broker_address):
         stub = napster_pb2_grpc.LoadBalancerStub(channel)
         response = stub.RegisterBroker(napster_pb2.BrokerInfo(address=broker_address, status=napster_pb2.StatusType.SUCCESS))
         print("Registered with load balancer:", response.message)
-        serve(broker_address)
     except Exception as e:
         print("Failed to register with load balancer:", e)
 
 
 if __name__ == "__main__":
     broker_address = f"{get_local_ip()}:{get_free_port()}"
-    register_with_load_balancer(broker_address)
+    serve(broker_address)
