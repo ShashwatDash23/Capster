@@ -8,13 +8,13 @@ from peer_utils import parse_peer_arguments
 import napster_pb2, napster_pb2_grpc
 
 class Peer(napster_pb2_grpc.PeerServicer):
-    def __init__(self, peer_address, file_path_mapping):
+    def __init__(self, peer_address, file_path_mapping, lb_address):
         # self.server_address = server_address
         self.peer_address = peer_address
         self.file_path_mapping = file_path_mapping
         self.downloads_folder = f"downloads_{peer_address}"
         self.brokers_persistent_storage = f"brokers_{peer_address}.txt"
-        self.load_balancer_address = "localhost:50052" # TODO: change
+        self.load_balancer_address = lb_address
         self.broker_address = None
         self.backup_broker_address = None
         self.broker_channel = None
@@ -219,7 +219,7 @@ if __name__ == "__main__":
 
     # Configuration
     try:
-        peer_address, file_path_mapping = parse_peer_arguments(sys.argv)
+        peer_address, file_path_mapping, lb_address = parse_peer_arguments(sys.argv)
         print(f"Peer address: {peer_address}")
         print(f"Files: {list(file_path_mapping.keys())}")
         print()
@@ -228,7 +228,7 @@ if __name__ == "__main__":
         sys.exit(1)
 
     # Create Peer instance
-    peer = Peer(peer_address, file_path_mapping)
+    peer = Peer(peer_address, file_path_mapping, lb_address)
 
     # Start the peer server in a separate thread
     threading.Thread(target=peer.serve).start()

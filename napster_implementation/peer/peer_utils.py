@@ -29,6 +29,7 @@ def parse_peer_arguments(args):
              - peer_ip:port (str): IP address of the peer with port.
              - files (list): List of .mp3 files to mount.
              - path_mapping (dict): Mapping of file names to absolute file paths.
+             - lb_address (str): IP address and port of the load balancer.
     """
     # Default port for the server
     server_port = 50051
@@ -38,11 +39,12 @@ def parse_peer_arguments(args):
 
     if '-h' in args or '--help' in args:
         print("Usage:")
-        print("  python peer.py -p <peer_port> [-d <directory>] [-f <file1> <file2> ...]")
+        print("  python peer.py -p <peer_port> [-d <directory>] [-f <file1> <file2> ...] [-lb <server_ip:port>]")
         print("Arguments:")
         print("  -p <peer_port>         Port number for the peer.")
         print("  -d <directory>         Directory containing .mp3 files to mount.")
         print("  -f <file1> <file2>     One or more .mp3 files to mount.")
+        print("  -lb <server_ip:port>   IP address and port of the load balancer.")
         sys.exit(0)
         
     # Parse flags and arguments
@@ -78,6 +80,11 @@ def parse_peer_arguments(args):
                 file_name = os.path.basename(filepath)
                 path_mapping[file_name] = filepath
                 i += 1
+        elif arg == '-lb':
+            if i + 1 >= len(args):
+                raise ValueError("Error: -lb flag requires an IP address and port.")
+            lb_address = args[i + 1]
+            i += 2
         else:
             raise ValueError(f"Error: Unknown argument {arg}. Use -h or --help for usage information.")
 
@@ -86,4 +93,4 @@ def parse_peer_arguments(args):
     if not path_mapping:
         print("Warning: No files specified. Use -d or -f to mount files.")
 
-    return f"{get_local_ip()}:{peer_port}", path_mapping
+    return f"{get_local_ip()}:{peer_port}", path_mapping, lb_address
