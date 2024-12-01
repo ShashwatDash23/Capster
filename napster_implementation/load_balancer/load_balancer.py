@@ -19,16 +19,20 @@ class LoadBalancerServicer(napster_pb2_grpc.LoadBalancerServicer):
         self.peer_failures = {}  # Dictionary to track peer failures
         self.heartbeat_thread_peer = threading.Thread(target=self.monitorPeerHeartbeat, daemon=True)
         self.heartbeat_thread_peer.start()
+        self.brokers_persistent_storage = f"load_balancer_brokers.txt"
 
     def RegisterBroker(self, request, context):
         """
         Register a new broker with the load balancer.
         """
-        if request.address not in self.brokers:
-            self.brokers.append(request.address)
-            self.broker_failures[request.address] = 0
-            print(f"Broker {request.address} registered.")
+        broker = request.addresses[0]
+        if broker not in self.brokers:
+            self.brokers.append(broker)
+            self.broker_failures[broker] = 0
+            print(f"Broker {broker} registered.")
             self.broadcastBrokerList()
+            with open(self.brokers_persistent_storage, "w") as f:
+                f.write(f"{self.brokers}")
             return napster_pb2.ServerResponse(success=True, message="Broker registered successfully.")
         else:
             return napster_pb2.ServerResponse(success=False, message="Broker already registered.")
@@ -41,12 +45,13 @@ class LoadBalancerServicer(napster_pb2_grpc.LoadBalancerServicer):
             return napster_pb2.ServerResponse(success=False, message="No brokers available.")
 
         # Assign the next broker in round-robin order
-        broker = self.brokers[self.current_index]
+        broker1 = self.brokers[self.current_index % len(self.brokers)]
+        broker2 = self.brokers[(self.current_index + 1) % len(self.brokers)]
         self.current_index = (self.current_index + 1) % len(self.brokers)
-        print(f"Assigned broker {broker}")
+        print(f"Assigned broker {broker1} and backup broker {broker2}")
         if request.address not in self.peer_failures:
             self.peer_failures[request.address] = 0
-        return napster_pb2.BrokerInfo(address=broker, status=napster_pb2.StatusType.SUCCESS)
+        return napster_pb2.BrokerInfo(addresses=[broker1, broker2], status=napster_pb2.StatusType.SUCCESS)
     
     def broadcastBrokerList(self):
         """
@@ -76,7 +81,8 @@ class LoadBalancerServicer(napster_pb2_grpc.LoadBalancerServicer):
         Periodically check the health of the brokers.
         """
         while True:
-            for broker_address in self.brokers:
+            broker_addresses = list(self.broker_failures.keys())
+            for broker_address in broker_addresses:
                 channel = grpc.insecure_channel(broker_address)
                 stub = napster_pb2_grpc.NapsterServerStub(channel)
                 try:
@@ -86,7 +92,10 @@ class LoadBalancerServicer(napster_pb2_grpc.LoadBalancerServicer):
                         print(f"Broker {broker_address} failed. Failures: {self.broker_failures[broker_address]}")
                         if self.broker_failures[broker_address] >= self.failure_threshold:
                             self.brokers.remove(broker_address)
+                            self.broker_failures.pop(broker_address)
                             print(f"Broker {broker_address} removed.")
+                            with open(self.brokers_persistent_storage, "w") as f:
+                                f.write(f"{self.brokers}")
                             self.broadcastBrokerList()
                     if response.message == napster_pb2.StatusType.SUCCESS:
                         print(f"Broker {broker_address} is healthy.")
@@ -97,7 +106,10 @@ class LoadBalancerServicer(napster_pb2_grpc.LoadBalancerServicer):
                     # print(f"Error: {e}")
                     if self.broker_failures[broker_address] >= self.failure_threshold:
                         self.brokers.remove(broker_address)
+                        self.broker_failures.pop(broker_address)
                         print(f"Broker {broker_address} removed.")
+                        with open(self.brokers_persistent_storage, "w") as f:
+                            f.write(self.brokers)
                         self.broadcastBrokerList()
             time.sleep(2)
 

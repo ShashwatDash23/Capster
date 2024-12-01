@@ -60,8 +60,8 @@ def parse_peer_arguments(args):
             directory = args[i + 1]
             if not os.path.isdir(directory):
                 raise ValueError(f"Error: {directory} is not a valid directory.")
-            # Add all .mp3 files in the directory
-            for filepath in glob.glob(os.path.join(directory, "*.mp3")):
+            # Add all .mp3 and .mp4 files in the directory
+            for filepath in glob.glob(os.path.join(directory, "*.mp3")) + glob.glob(os.path.join(directory, "*.mp4")):
                 absolute_path = os.path.abspath(filepath)
                 file_name = os.path.basename(absolute_path)
                 path_mapping[file_name] = absolute_path
@@ -73,8 +73,8 @@ def parse_peer_arguments(args):
             # Collect files until the next flag or end of arguments
             while i < len(args) and not args[i].startswith('-'):
                 filepath = os.path.abspath(args[i])
-                if not filepath.endswith(".mp3"):
-                    raise ValueError(f"Error: {args[i]} is not an .mp3 file.")
+                if not filepath.endswith(".mp3") and not filepath.endswith(".mp4"):
+                    raise ValueError(f"Error: {args[i]} is not an .mp3 or .mp4 file.")
                 file_name = os.path.basename(filepath)
                 path_mapping[file_name] = filepath
                 i += 1

@@ -15,9 +15,10 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         self.file_index = defaultdict(lambda: defaultdict(list))  # Maps file name to host peer IP:Port address(es) which are mapped to the peers that have the file
         self.dummy_peer_size = defaultdict(int) # Maps dummy peer IP:Port address to the number of files it has
         self.address = address
-        self.dummy_peer_capacity = 2
+        self.dummy_peer_capacity = 10
         self.min_free_dummies = 1
         self.broker_list = [] # List of registered brokers
+        self.flip_flag = False
 
         print("The broker address is: ", self.address)
         # Start the dummy peer servers
@@ -116,7 +117,7 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
                     self.dummy_peer_size[peer] = new_dummy_peer_size[peer]
 
             print("Synced changes with another broker")
-            # pprint(self.file_index)
+            pprint(self.file_index)
             # pprint(self.dummy_peer_size)
             return napster_pb2.ServerResponse(success=True, message="Changes synced successfully")
         except Exception as e:
@@ -211,9 +212,12 @@ class NapsterServerServicer(napster_pb2_grpc.NapsterServerServicer):
         if request.file_name in self.file_index:
             # Get the list of all peers that have the file
             peer_addresses = set()
+            
             for sublist in self.file_index[request.file_name].values():
                 peer_addresses.update(sublist)
             peer_addresses = list(peer_addresses) 
+            peer_addresses = peer_addresses[::-1] if self.flip_flag else peer_addresses
+            self.flip_flag = not self.flip_flag
             
             is_dummy = [True if peer_address in self.dummy_peer_size else False for peer_address in peer_addresses]
             print("Sending owners of file: ", request.file_name, "to peer: ", request.peer_address, "is_dummy: ", is_dummy, "owners: ", peer_addresses)
@@ -292,7 +296,7 @@ def register_with_load_balancer(broker_address):
     try:
         channel = grpc.insecure_channel(load_balancer_address)
         stub = napster_pb2_grpc.LoadBalancerStub(channel)
-        response = stub.RegisterBroker(napster_pb2.BrokerInfo(address=broker_address, status=napster_pb2.StatusType.SUCCESS))
+        response = stub.RegisterBroker(napster_pb2.BrokerInfo(addresses=[broker_address], status=napster_pb2.StatusType.SUCCESS))
         print("Registered with load balancer:", response.message)
     except Exception as e:
         print("Failed to register with load balancer:", e)

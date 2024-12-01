@@ -40,7 +40,7 @@ message RemovePeer {
 }
 
 message BrokerInfo {
-  string address = 1; // IP:Port of the broker
+  repeated string addresses = 1; // IP:Port of the broker
   StatusType status = 2; // Error or success message
 }
 
