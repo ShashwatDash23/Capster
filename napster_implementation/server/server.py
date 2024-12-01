@@ -1,9 +1,7 @@
 import grpc
 from concurrent import futures
 import os, sys
-import subprocess
 from collections import defaultdict
-import random
 import threading
 sys.path.append(os.path.join(os.path.dirname(__file__), "../protos/"))
 from server_utils import *
@@ -292,7 +290,8 @@ def serve(broker_address):
 
 def register_with_load_balancer(broker_address):
     # Assuming the load balancer has a fixed address (update this to your load balancer's address)
-    load_balancer_address = "localhost:50052" 
+    # TODO: argparse this
+    load_balancer_address = sys.argv[1] if len(sys.argv) > 1 else "localhost:50051"
     try:
         channel = grpc.insecure_channel(load_balancer_address)
         stub = napster_pb2_grpc.LoadBalancerStub(channel)
